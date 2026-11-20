@@ -1,0 +1,26 @@
+{
+  "name": "siteiq",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SiteIQ — Scan. Understand. Fix. Validate.",
+  "scripts": {
+    "dev": "pnpm --parallel --filter './apps/*' run dev",
+    "dev:api": "pnpm --filter @siteiq/api run dev",
+    "dev:worker": "pnpm --filter @siteiq/worker run dev",
+    "dev:web": "pnpm --filter @siteiq/web run dev",
+    "build": "pnpm --filter './apps/*' run build",
+    "typecheck": "tsc --build --noEmit 2>&1 || tsc --build 2>&1",
+    "lint": "eslint . --ext .ts,.tsx",
+    "format": "prettier --write .",
+    "test": "pnpm -r run test",
+    "test:unit": "pnpm --filter @siteiq/shared --filter @siteiq/crawler run test",
+    "test:integration": "pnpm --filter @siteiq/api run test",
+    "docker:up": "docker compose up --build",
+    "docker:down": "docker compose down -v",
+    "db:seed": "pnpm --filter @siteiq/db run seed"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

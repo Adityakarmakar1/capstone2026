@@ -1,0 +1,135 @@
+import { Router, type Request, type Response } from 'express';
+
+const router = Router();
+
+/**
+ * GET /openapi.json
+ * Returns the OpenAPI 3.1 specification generated from Zod schemas.
+ * Full @asteasolutions/zod-to-openapi integration is a Phase 1 polish step;
+ * this returns a hand-authored spec that mirrors all live endpoints.
+ */
+router.get('/', (_req: Request, res: Response) => {
+  const spec = {
+    openapi: '3.1.0',
+    info: {
+      title: 'SiteIQ API',
+      version: process.env.SCANNER_VERSION || '0.1.0',
+      description: 'Scan. Understand. Fix. Validate.',
+    },
+    servers: [{ url: `http://localhost:${process.env.PORT || 4000}` }],
+    paths: {
+      '/health': {
+        get: {
+          summary: 'Health check',
+          operationId: 'getHealth',
+          responses: {
+            '200': { description: 'Healthy' },
+            '503': { description: 'Degraded' },
+          },
+        },
+      },
+      '/api/v1/projects': {
+        get: {
+          summary: 'List projects',
+          operationId: 'listProjects',
+          security: [{ devUser: [] }],
+          responses: { '200': { description: 'List of projects' } },
+        },
+        post: {
+          summary: 'Create project',
+          operationId: 'createProject',
+          security: [{ devUser: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['name', 'rootUrl'],
+                  properties: {
+                    name: { type: 'string', maxLength: 200 },
+                    rootUrl: { type: 'string', format: 'uri' },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '201': { description: 'Project created' }, '422': { description: 'SSRF blocked' } },
+        },
+      },
+      '/api/v1/projects/{projectId}/scans': {
+        post: {
+          summary: 'Start a scan',
+          operationId: 'createScan',
+          security: [{ devUser: [] }],
+          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    targetUrl: { type: 'string', format: 'uri' },
+                    config: {
+                      type: 'object',
+                      properties: {
+                        maxPages: { type: 'integer', minimum: 1, maximum: 100 },
+                        navigationTimeoutMs: { type: 'integer' },
+                        totalTimeoutMs: { type: 'integer' },
+                        concurrency: { type: 'integer', minimum: 1, maximum: 4 },
+                        queryStringPolicy: { type: 'string', enum: ['sorted_capped', 'strip', 'keep'] },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '202': { description: 'Scan queued, returns scanId' },
+            '422': { description: 'SSRF blocked or invalid URL' },
+          },
+        },
+      },
+      '/api/v1/scans/{id}': {
+        get: {
+          summary: 'Get scan status',
+          operationId: 'getScan',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Scan details' }, '404': { description: 'Not found' } },
+        },
+      },
+      '/api/v1/scans/{id}/cancel': {
+        post: {
+          summary: 'Request scan cancellation',
+          operationId: 'cancelScan',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Cancel requested' }, '409': { description: 'Already terminal' } },
+        },
+      },
+      '/api/v1/scans/{id}/pages': {
+        get: {
+          summary: 'List crawled pages',
+          operationId: 'getScanPages',
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, maximum: 100 } },
+            { name: 'status', in: 'query', schema: { type: 'string', enum: ['ok', 'error', 'skipped'] } },
+            { name: 'search', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'Paginated pages list' } },
+        },
+      },
+    },
+    components: {
+      securitySchemes: {
+        devUser: { type: 'http', scheme: 'bearer', description: 'Phase 0: auto-resolved from DEV_USER_EMAIL' },
+      },
+    },
+  };
+
+  res.json(spec);
+});
+
+export default router;

@@ -1,0 +1,133 @@
+# SiteIQ — Developer Quick Reference
+
+## Prerequisites
+
+- Node.js ≥ 20, pnpm ≥ 9
+- Docker + Docker Compose
+- Playwright (auto-downloaded by worker at runtime)
+
+## Quick Start (Local)
+
+```bash
+# 1. Clone and install
+cd siteiq
+pnpm install
+
+# 2. Start infrastructure
+docker compose up mongo redis -d
+
+# 3. Seed dev user
+pnpm db:seed
+
+# 4. Start all services in watch mode
+pnpm dev:api    # :4000 — REST API
+pnpm dev:worker # BullMQ consumer
+pnpm dev:web    # :5173 — React dashboard
+```
+
+Or all at once (parallel):
+```bash
+pnpm dev
+```
+
+## Environment Variables
+
+Copy `.env.example` to `.env`:
+```bash
+cp .env.example .env
+```
+
+| Variable | Default | Description |
+|---|---|---|
+| `MONGODB_URI` | `mongodb://localhost:27017/siteiq` | MongoDB connection string |
+| `REDIS_URL` | `redis://localhost:6379` | Redis for BullMQ |
+| `PORT` | `4000` | API port |
+| `DEV_USER_EMAIL` | `dev@siteiq.local` | Phase 0 dev user |
+| `CORS_ORIGIN` | `http://localhost:5173` | Allowed frontend origin |
+| `SCAN_MAX_PAGES_DEFAULT` | `25` | Default page budget |
+| `SCAN_MAX_PAGES_HARD` | `100` | Hard page budget cap |
+| `SCAN_CONCURRENCY_DEFAULT` | `2` | Default Playwright concurrency |
+| `SCAN_CONCURRENCY_HARD` | `4` | Hard concurrency cap |
+
+## Running Tests
+
+```bash
+# Unit tests only (SSRF, normalizer, config)
+pnpm test:unit
+
+# All tests
+pnpm test
+```
+
+## API Reference
+
+Full OpenAPI spec available at runtime: `GET /openapi.json`
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/health` | GET | Health check (DB, queue, uptime) |
+| `/openapi.json` | GET | OpenAPI 3.1 spec |
+| `/api/v1/projects` | GET | List all projects |
+| `/api/v1/projects` | POST | Create project |
+| `/api/v1/projects/:id` | GET | Get project details |
+| `/api/v1/projects/:id/scans` | POST | Start a scan |
+| `/api/v1/scans/:id` | GET | Scan status + stats |
+| `/api/v1/scans/:id/cancel` | POST | Request cancellation |
+| `/api/v1/scans/:id/pages` | GET | Paginated crawled pages |
+
+### Start a Scan (curl example)
+
+```bash
+curl -X POST http://localhost:4000/api/v1/projects/{projectId}/scans \
+  -H "Content-Type: application/json" \
+  -d '{"config": {"maxPages": 10}}'
+```
+
+## Docker (Full Stack)
+
+```bash
+# Full stack
+docker compose up --build
+
+# Services: mongo :27017 · redis :6379 · api :4000 · web :5173
+```
+
+## Monorepo Structure
+
+```
+siteiq/
+├── apps/
+│   ├── api/        Express API (port 4000)
+│   ├── worker/     BullMQ crawler worker
+│   └── web/        React + Vite dashboard (port 5173)
+├── packages/
+│   ├── shared/     Zod schemas, enums, config, utilities
+│   ├── db/         Mongoose models + seed
+│   ├── crawler/    Playwright crawler engine
+│   └── analyzers/  Analyzer registry (Phase 2+ stub)
+├── siteiq-fixtures/ Test HTTP servers with planted issues
+└── docs/
+    └── crawler.md  Crawler architecture reference
+```
+
+## Observation Types (stored per page)
+
+`meta` · `headings` · `links` · `images` · `forms` · `scripts` · `stylesheets` · `response_headers` · `network_requests` · `cookies`
+
+All analyzers in Phase 2+ re-run against stored observations — **no re-crawl required**.
+
+## Phase Roadmap
+
+| Phase | Scope |
+|---|---|
+| **0** ✅ | Foundation: monorepo, DB, API, Worker |
+| **1** ✅ | Crawler: Playwright, SSRF, URL dedup, extractors |
+| 2 | SEO & Accessibility analyzers |
+| 3 | Security & Performance analyzers |
+| 4 | UX & Content analyzers |
+| 5 | Auth, multi-user, teams |
+| 6 | GitHub PR integration |
+| 7 | Scheduled scans |
+| 8 | API keys & SDK |
+| 9 | Regression diff engine |
+| 10 | AI recommendations |

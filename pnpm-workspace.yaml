@@ -1,0 +1,7 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+  - 'siteiq-fixtures'
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: false

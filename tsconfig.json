@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/shared" },
+    { "path": "packages/db" },
+    { "path": "packages/crawler" },
+    { "path": "apps/api" },
+    { "path": "apps/worker" }
+  ]
+}

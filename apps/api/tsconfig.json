@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "paths": {
+      "@siteiq/shared": ["../../packages/shared/src/index.ts"],
+      "@siteiq/db": ["../../packages/db/src/index.ts"],
+      "@siteiq/crawler": ["../../packages/crawler/src/index.ts"],
+      "@siteiq/analyzers": ["../../packages/analyzers/src/index.ts"]
+    }
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../../packages/shared" },
+    { "path": "../../packages/db" },
+    { "path": "../../packages/crawler" }
+  ]
+}

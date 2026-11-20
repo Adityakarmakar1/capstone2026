@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    @apply bg-surface-base text-text-primary font-sans antialiased;
+    min-height: 100dvh;
+  }
+
+  /* Visible focus ring for keyboard navigation */
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-pink ring-offset-2 ring-offset-surface-base;
+  }
+
+  /* Skip link */
+  .skip-link {
+    @apply absolute -top-40 left-4 z-50 rounded-lg bg-brand-pink px-4 py-2 text-white font-medium;
+    transition: top 0.2s;
+  }
+  .skip-link:focus { @apply top-4; }
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { @apply bg-surface-muted; }
+  ::-webkit-scrollbar-thumb { @apply bg-border rounded-full; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-text-muted; }
+}
+
+@layer components {
+  /* Card */
+  .card {
+    @apply bg-surface-card rounded-2xl shadow-card border border-border p-6 transition-shadow duration-200;
+  }
+  .card-hover { @apply card hover:shadow-card-hover; }
+
+  /* Buttons */
+  .btn {
+    @apply inline-flex items-center gap-2 px-4 py-2 rounded-xl font-medium text-sm
+           transition-all duration-200 focus-visible:ring-2 focus-visible:ring-offset-2
+           disabled:opacity-50 disabled:cursor-not-allowed select-none;
+  }
+  .btn-primary {
+    @apply btn bg-brand-pink text-white hover:opacity-90 focus-visible:ring-brand-pink
+           active:scale-95;
+  }
+  .btn-secondary {
+    @apply btn bg-surface-muted text-text-primary border border-border
+           hover:bg-border focus-visible:ring-brand-pink active:scale-95;
+  }
+  .btn-ghost {
+    @apply btn text-text-secondary hover:bg-surface-muted focus-visible:ring-brand-pink active:scale-95;
+  }
+  .btn-danger {
+    @apply btn bg-red-50 text-red-600 border border-red-200 hover:bg-red-100
+           focus-visible:ring-red-400 active:scale-95;
+  }
+
+  /* Status chips */
+  .chip {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold;
+  }
+  .chip-queued  { @apply chip bg-yellow-100  text-yellow-700; }
+  .chip-running { @apply chip bg-blue-100   text-blue-700; }
+  .chip-completed { @apply chip bg-green-100  text-green-700; }
+  .chip-failed  { @apply chip bg-red-100    text-red-700; }
+  .chip-canceled { @apply chip bg-gray-100  text-gray-600; }
+
+  /* Inputs */
+  .input {
+    @apply w-full rounded-xl border border-border bg-white px-4 py-2.5 text-sm
+           text-text-primary placeholder:text-text-muted
+           transition-all duration-200
+           focus:outline-none focus:ring-2 focus:ring-brand-pink focus:border-transparent
+           disabled:opacity-50;
+  }
+  .label {
+    @apply block text-sm font-medium text-text-secondary mb-1.5;
+  }
+
+  /* Skeleton */
+  .skeleton {
+    @apply rounded-lg bg-gradient-to-r from-surface-muted via-border to-surface-muted
+           bg-[length:200%_100%] animate-pulse;
+  }
+
+  /* Progress ring */
+  .progress-ring-circle {
+    transition: stroke-dashoffset 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    transform: rotate(-90deg);
+    transform-origin: 50% 50%;
+  }
+}
+
+@layer utilities {
+  .text-gradient {
+    @apply bg-gradient-to-r from-brand-pink to-brand-purple bg-clip-text text-transparent;
+  }
+
+  /* Reduced motion support */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important;
+      transition-duration: .01ms !important;
+    }
+  }
+}

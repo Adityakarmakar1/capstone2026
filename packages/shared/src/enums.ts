@@ -1,0 +1,113 @@
+// ─── Status Enums ────────────────────────────────────────
+
+export const ScanStatus = {
+  QUEUED: 'queued',
+  RUNNING: 'running',
+  COMPLETED: 'completed',
+  FAILED: 'failed',
+  CANCELED: 'canceled',
+} as const;
+
+export type ScanStatus = (typeof ScanStatus)[keyof typeof ScanStatus];
+
+export const PageStatus = {
+  OK: 'ok',
+  ERROR: 'error',
+  SKIPPED: 'skipped',
+} as const;
+
+export type PageStatus = (typeof PageStatus)[keyof typeof PageStatus];
+
+export const JobStatus = {
+  PENDING: 'pending',
+  ACTIVE: 'active',
+  COMPLETED: 'completed',
+  FAILED: 'failed',
+} as const;
+
+export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus];
+
+// ─── Assessment Mode ─────────────────────────────────────
+
+export const AssessmentMode = {
+  EXTERNAL: 'external',
+  AUTHENTICATED: 'authenticated',
+  REPOSITORY: 'repository',
+  COMBINED: 'combined',
+} as const;
+
+export type AssessmentMode = (typeof AssessmentMode)[keyof typeof AssessmentMode];
+
+// ─── Observation Types ───────────────────────────────────
+
+export const ObservationType = {
+  META: 'meta',
+  HEADINGS: 'headings',
+  LINKS: 'links',
+  IMAGES: 'images',
+  FORMS: 'forms',
+  SCRIPTS: 'scripts',
+  STYLESHEETS: 'stylesheets',
+  RESPONSE_HEADERS: 'response_headers',
+  NETWORK_REQUESTS: 'network_requests',
+  COOKIES: 'cookies',
+} as const;
+
+export type ObservationType = (typeof ObservationType)[keyof typeof ObservationType];
+
+// ─── Error Codes ─────────────────────────────────────────
+
+export const ScanErrorCode = {
+  BROWSER_CRASH: 'browser_crash',
+  TOTAL_TIMEOUT: 'total_timeout',
+  INTERNAL_ERROR: 'internal_error',
+  SSRF_BLOCKED: 'ssrf_blocked',
+  INVALID_URL: 'invalid_url',
+} as const;
+
+export type ScanErrorCode = (typeof ScanErrorCode)[keyof typeof ScanErrorCode];
+
+export const PageErrorCode = {
+  TIMEOUT: 'timeout',
+  DNS: 'dns',
+  BLOCKED_SSRF: 'blocked_ssrf',
+  HTTP_4XX: 'http_4xx',
+  HTTP_5XX: 'http_5xx',
+  NET_ERROR: 'net_error',
+  CRASH: 'crash',
+} as const;
+
+export type PageErrorCode = (typeof PageErrorCode)[keyof typeof PageErrorCode];
+
+// ─── Query String Policy ─────────────────────────────────
+
+export const QueryStringPolicy = {
+  SORTED_CAPPED: 'sorted_capped',
+  STRIP: 'strip',
+  KEEP: 'keep',
+} as const;
+
+export type QueryStringPolicy = (typeof QueryStringPolicy)[keyof typeof QueryStringPolicy];
+
+// ─── Finding Severity & Category (Phase 2+ forward hooks) ──
+
+export const Severity = {
+  CRITICAL: 'critical',
+  HIGH: 'high',
+  MEDIUM: 'medium',
+  LOW: 'low',
+  INFO: 'info',
+} as const;
+
+export type Severity = (typeof Severity)[keyof typeof Severity];
+
+export const Category = {
+  SEO: 'seo',
+  ACCESSIBILITY: 'accessibility',
+  PERFORMANCE: 'performance',
+  SECURITY: 'security',
+  UX: 'ux',
+  ECOMMERCE: 'ecommerce',
+} as const;
+
+export type Category = (typeof Category)[keyof typeof Category];

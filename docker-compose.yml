@@ -1,0 +1,96 @@
+services:
+  # ─── MongoDB ──────────────────────────────────────────
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Redis ────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ─── API ──────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      MONGODB_URI: mongodb://mongo:27017/siteiq
+      REDIS_URL: redis://redis:6379
+      DEV_USER_EMAIL: ${DEV_USER_EMAIL:-dev@siteiq.local}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      SCANNER_VERSION: ${SCANNER_VERSION:-0.1.0}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SCAN_MAX_PAGES_DEFAULT: ${SCAN_MAX_PAGES_DEFAULT:-25}
+      SCAN_MAX_PAGES_HARD: ${SCAN_MAX_PAGES_HARD:-100}
+      SCAN_CONCURRENCY_DEFAULT: ${SCAN_CONCURRENCY_DEFAULT:-2}
+      SCAN_CONCURRENCY_HARD: ${SCAN_CONCURRENCY_HARD:-4}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ─── Worker ───────────────────────────────────────────
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/siteiq
+      REDIS_URL: redis://redis:6379
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SCANNER_VERSION: ${SCANNER_VERSION:-0.1.0}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Non-root user for browser isolation
+    user: "1001:1001"
+    # tmpfs for Chromium data (no persistent profile)
+    tmpfs:
+      - /tmp
+    shm_size: '2gb'
+
+  # ─── Web ──────────────────────────────────────────────
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:4000}
+    depends_on:
+      - api
+
+volumes:
+  mongo_data:
+  redis_data:
