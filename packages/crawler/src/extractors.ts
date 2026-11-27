@@ -9,28 +9,42 @@ import type { Page as PlaywrightPage } from 'playwright';
 
 export async function extractMeta(page: PlaywrightPage) {
   return page.evaluate(() => {
-    const getMeta = (name: string) => {
+    const metaValues: Record<string, string | null> = {};
+    for (const name of [
+      'description',
+      'keywords',
+      'og:title',
+      'og:description',
+      'og:image',
+      'og:type',
+      'og:url',
+      'twitter:card',
+      'twitter:title',
+      'twitter:description',
+      'viewport',
+      'robots',
+    ]) {
       const el = document.querySelector(`meta[name="${name}"], meta[property="${name}"]`);
-      return el?.getAttribute('content') || null;
-    };
+      metaValues[name] = el?.getAttribute('content') || null;
+    }
 
     const canonical = document.querySelector('link[rel="canonical"]');
 
     return {
       title: document.title || null,
-      description: getMeta('description'),
-      keywords: getMeta('keywords'),
-      ogTitle: getMeta('og:title'),
-      ogDescription: getMeta('og:description'),
-      ogImage: getMeta('og:image'),
-      ogType: getMeta('og:type'),
-      ogUrl: getMeta('og:url'),
-      twitterCard: getMeta('twitter:card'),
-      twitterTitle: getMeta('twitter:title'),
-      twitterDescription: getMeta('twitter:description'),
+      description: metaValues['description'],
+      keywords: metaValues['keywords'],
+      ogTitle: metaValues['og:title'],
+      ogDescription: metaValues['og:description'],
+      ogImage: metaValues['og:image'],
+      ogType: metaValues['og:type'],
+      ogUrl: metaValues['og:url'],
+      twitterCard: metaValues['twitter:card'],
+      twitterTitle: metaValues['twitter:title'],
+      twitterDescription: metaValues['twitter:description'],
       canonical: canonical?.getAttribute('href') || null,
-      viewport: getMeta('viewport'),
-      robots: getMeta('robots'),
+      viewport: metaValues['viewport'],
+      robots: metaValues['robots'],
       charset: document.characterSet || null,
       lang: document.documentElement.lang || null,
     };

@@ -49,6 +49,7 @@ export const projectResponseSchema = z.object({
   name: z.string(),
   rootUrl: z.string(),
   userId: z.string(),
+  lastScanId: z.string().nullable().optional(),
   lastScanStatus: z.nativeEnum(ScanStatus).nullable().optional(),
   lastScanAt: z.string().nullable().optional(),
   createdAt: z.string(),

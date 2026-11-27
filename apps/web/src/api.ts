@@ -48,6 +48,7 @@ export interface Project {
   name: string;
   rootUrl: string;
   userId: string;
+  lastScanId: string | null;
   lastScanStatus: string | null;
   lastScanAt: string | null;
   createdAt: string;

@@ -13,13 +13,14 @@ const toProjectDTO = (p: LeanProject) => ({
   name: p.name,
   rootUrl: p.rootUrl,
   userId: p.userId.toString(),
+  lastScanId: p.lastScanId?.toString() ?? null,
   lastScanStatus: p.lastScanStatus ?? null,
   lastScanAt: p.lastScanAt?.toISOString() ?? null,
   createdAt: p.createdAt.toISOString(),
   updatedAt: p.updatedAt.toISOString(),
 });
 
-const router = Router();
+const router: Router = Router();
 
 /**
  * GET /api/v1/projects

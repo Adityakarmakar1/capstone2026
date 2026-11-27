@@ -85,8 +85,11 @@ function ProjectCard({ project }: { project: Project }) {
 
   return (
     <article
-      className="card-hover flex flex-col gap-4 animate-fade-in cursor-pointer group"
-      onClick={() => project.lastScanStatus && navigate(`/scans/${project.id}`)}
+      className={clsx(
+        'card-hover flex flex-col gap-4 animate-fade-in group',
+        project.lastScanId && 'cursor-pointer'
+      )}
+      onClick={() => project.lastScanId && navigate(`/scans/${project.lastScanId}`)}
     >
       {/* Top row */}
       <div className="flex items-start justify-between gap-2">

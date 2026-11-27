@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { isDBConnected } from '@siteiq/db';
 
-const router = Router();
+const router: Router = Router();
 
 /**
  * GET /health

@@ -100,6 +100,7 @@ export async function crawlSite(
     // Launch browser
     browser = await chromium.launch({
       headless: true,
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
       args: [
         '--no-sandbox',
         '--disable-setuid-sandbox',
@@ -320,7 +321,7 @@ async function crawlPage(
     const finalUrl = page.url();
 
     // Check for HTTP errors
-    let pageStatus = PageStatus.OK;
+    let pageStatus: PageStatus = PageStatus.OK;
     let errorCode: string | null = null;
 
     if (statusCode && statusCode >= 400) {
@@ -383,7 +384,7 @@ async function crawlPage(
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
-    let errorCodeValue = PageErrorCode.NET_ERROR;
+    let errorCodeValue: PageErrorCode = PageErrorCode.NET_ERROR;
 
     if (message.includes('Timeout') || message.includes('timeout')) {
       errorCodeValue = PageErrorCode.TIMEOUT;

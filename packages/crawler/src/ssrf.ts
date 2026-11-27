@@ -1,5 +1,5 @@
 import dns from 'dns/promises';
-import * as ipaddr from 'ipaddr.js';
+import ipaddr from 'ipaddr.js';
 
 /**
  * SSRF Guard — validates URLs and resolved IPs to prevent Server-Side Request Forgery.

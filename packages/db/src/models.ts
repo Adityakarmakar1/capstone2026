@@ -30,6 +30,7 @@ export interface IProject extends Document {
   userId: mongoose.Types.ObjectId;
   name: string;
   rootUrl: string;
+  lastScanId: mongoose.Types.ObjectId | null;
   lastScanStatus: string | null;
   lastScanAt: Date | null;
   createdAt: Date;
@@ -54,6 +55,11 @@ const projectSchema = new Schema<IProject>(
       type: String,
       required: true,
       trim: true,
+    },
+    lastScanId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Scan',
+      default: null,
     },
     lastScanStatus: {
       type: String,

@@ -11,7 +11,8 @@ import logger, { createScanLogger } from '../logger.js';
 type LeanPage = IPage & { _id: Types.ObjectId; createdAt: Date };
 
 
-const router = Router();
+const router: Router = Router();
+export const projectScansRouter: Router = Router({ mergeParams: true });
 
 // BullMQ queue (shared with worker)
 let scanQueue: Queue | null = null;
@@ -34,8 +35,8 @@ export function initScanQueue(redisUrl: string) {
 
 // ─── POST /api/v1/projects/:projectId/scans ──────────────
 
-router.post(
-  '/projects/:projectId/scans',
+projectScansRouter.post(
+  '/',
   validateBody(createScanSchema),
   async (req: Request, res: Response) => {
     const userId = (req as any).user.id;
@@ -98,6 +99,7 @@ router.post(
 
       // Update project last scan status
       await Project.findByIdAndUpdate(projectId, {
+        lastScanId: scan._id,
         lastScanStatus: ScanStatus.QUEUED,
         lastScanAt: new Date(),
       });
