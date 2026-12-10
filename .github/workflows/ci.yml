@@ -89,13 +89,26 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Cache Playwright browsers
+        id: playwright-cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
+      # System deps (apt) only on cache miss; the apt/download step is
+      # occasionally flaky on runners, so retry it instead of failing CI.
       - name: Install Chromium for Playwright
-        run: pnpm --filter @siteiq/crawler exec playwright install --with-deps chromium
+        run: |
+          for attempt in 1 2 3; do
+            if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ]; then
+              pnpm --filter @siteiq/crawler exec playwright install chromium && break
+            else
+              pnpm --filter @siteiq/crawler exec playwright install --with-deps chromium && break
+            fi
+            echo "Playwright install attempt $attempt failed; retrying..."
+            sleep 10
+            [ "$attempt" = "3" ] && exit 1
+          done
 
       - name: Golden fixture tests
         run: pnpm --filter @siteiq/analyzers exec vitest run src/__tests__/golden.test.ts
