@@ -126,12 +126,20 @@ function ProjectCard({ project }: { project: Project }) {
       </label>
 
       {/* Action */}
-      <button
-        className="btn-secondary w-full justify-center"
-        onClick={(e) => { e.stopPropagation(); navigate(`/projects/${project.id}/comparisons`); }}
-      >
-        Before / After
-      </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          className="btn-secondary justify-center"
+          onClick={(e) => { e.stopPropagation(); navigate(`/projects/${project.id}/comparisons`); }}
+        >
+          Before / After
+        </button>
+        <button
+          className="btn-secondary justify-center"
+          onClick={(e) => { e.stopPropagation(); navigate(`/projects/${project.id}/repository`); }}
+        >
+          GitHub Repo
+        </button>
+      </div>
       <button
         id={`scan-btn-${project.id}`}
         className="btn-primary w-full justify-center"

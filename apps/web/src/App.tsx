@@ -6,6 +6,7 @@ import ScanDetailPage from './pages/ScanDetailPage.tsx';
 import SettingsPage from './pages/SettingsPage.tsx';
 import FindingsPage from './pages/FindingsPage.tsx';
 import ComparisonsPage from './pages/ComparisonsPage.tsx';
+import RepositoryPage from './pages/RepositoryPage.tsx';
 import LoginPage from './pages/LoginPage.tsx';
 import ApiKeysPage from './pages/ApiKeysPage.tsx';
 import { ToastProvider } from './components/Toast.tsx';
@@ -42,6 +43,7 @@ export default function App() {
             <Route index element={<Navigate to="/projects" replace />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:projectId/comparisons" element={<ComparisonsPage />} />
+            <Route path="/projects/:projectId/repository" element={<RepositoryPage />} />
             <Route path="/scans/:id" element={<ScanDetailPage />} />
             <Route path="/scans/:id/findings" element={<FindingsPage />} />
             <Route path="/api-keys" element={<ApiKeysPage />} />

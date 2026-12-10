@@ -9,6 +9,8 @@ export {
   Comparison,
   AIRun,
   ApiKey,
+  Repository,
+  RepoAnalysis,
   type IUser,
   type IProject,
   type IScan,
@@ -26,4 +28,6 @@ export {
   type IComparison,
   type IAIRun,
   type IApiKey,
+  type IRepository,
+  type IRepoAnalysis,
 } from './models.js';

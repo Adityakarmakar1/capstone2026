@@ -126,6 +126,48 @@ export const api = {
   rules: {
     list: () => request<ApiResponse<RuleMetadata[]>>('/api/v1/rules'),
   },
+  repository: {
+    get: (projectId: string) =>
+      request<{ data: RepositoryInfo | null; tokenEncryptionConfigured: boolean }>(
+        `/api/v1/projects/${projectId}/repository`
+      ),
+    connect: (projectId: string, body: { repository: string; branch?: string; token?: string }) =>
+      request<ApiResponse<RepositoryInfo>>(`/api/v1/projects/${projectId}/repository`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    disconnect: (projectId: string) =>
+      request<ApiResponse<{ disconnected: boolean }>>(`/api/v1/projects/${projectId}/repository`, {
+        method: 'DELETE',
+      }),
+    analyze: (projectId: string, branch?: string) =>
+      request<ApiResponse<RepoAnalysis>>(`/api/v1/projects/${projectId}/repository/analyze`, {
+        method: 'POST',
+        body: JSON.stringify(branch ? { branch } : {}),
+      }),
+    analyses: (projectId: string) =>
+      request<ApiResponse<RepoAnalysis[]>>(`/api/v1/projects/${projectId}/repository/analyses`),
+    analysis: (projectId: string, analysisId: string) =>
+      request<ApiResponse<RepoAnalysis>>(
+        `/api/v1/projects/${projectId}/repository/analyses/${analysisId}`
+      ),
+    /** Download a proposal .patch (auth header required, so fetch as blob). */
+    downloadProposal: async (projectId: string, analysisId: string, proposalId: string) => {
+      const token = tokenStore.get();
+      const res = await fetch(
+        `${API_BASE}/api/v1/projects/${projectId}/repository/analyses/${analysisId}/proposals/${proposalId}/download`,
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      );
+      if (!res.ok) throw new Error('Failed to download proposal');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `siteiq-${proposalId}.patch`;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+  },
   health: () => request<Health>('/health'),
 };
 
@@ -451,4 +493,91 @@ export interface ApiKeyInfo {
   lastUsedAt: string | null;
   revokedAt: string | null;
   createdAt: string | null;
+}
+
+
+// ─── GitHub Developer Agent (Phase 6) ────────────────────
+
+export interface RepositoryInfo {
+  id: string;
+  projectId: string;
+  owner: string;
+  repo: string;
+  htmlUrl: string;
+  defaultBranch: string;
+  branch: string;
+  visibility: 'public' | 'private';
+  hasToken: boolean;
+  tokenEncryptionConfigured: boolean;
+  lastAnalyzedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RepoCheck {
+  id: string;
+  title: string;
+  status: 'pass' | 'warn' | 'fail' | 'unknown';
+  severity: string;
+  confidence: number;
+  confidenceClass: string;
+  description: string;
+  evidence: { paths: string[]; data?: Record<string, unknown> };
+  remediation: string;
+}
+
+export interface RepoFindingMapping {
+  findingId: string | null;
+  ruleId: string;
+  title: string;
+  severity: string;
+  candidates: { path: string; confidence: 'high' | 'medium' | 'low'; reason: string }[];
+  note: string;
+}
+
+export interface RepoPatchProposal {
+  id: string;
+  title: string;
+  description: string;
+  addresses: string[];
+  files: string[];
+  diff: string;
+  warnings: string[];
+}
+
+export interface RepoAnalysis {
+  id: string;
+  repositoryId: string;
+  projectId: string;
+  owner: string;
+  repo: string;
+  branch: string;
+  commitSha: string | null;
+  status: 'completed' | 'failed';
+  summary: {
+    files?: number;
+    checksPass?: number;
+    checksWarn?: number;
+    checksFail?: number;
+    checksUnknown?: number;
+    proposals?: number;
+    mappedFindings?: number;
+  };
+  scope: {
+    branch?: string;
+    commitSha?: string | null;
+    treeEntries?: number;
+    treeTruncated?: boolean;
+    filesRead?: string[];
+    checksRun?: string[];
+    checksNotRun?: { check: string; reason: string }[];
+    rateLimit?: { limit: number | null; remaining: number | null; resetAt: string | null } | null;
+  };
+  checks?: RepoCheck[];
+  findingMappings?: RepoFindingMapping[];
+  proposals?: RepoPatchProposal[];
+  errorCode: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
 }

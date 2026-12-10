@@ -301,6 +301,67 @@ router.get('/', (_req: Request, res: Response) => {
           responses: { '200': { description: 'AIRun traces, newest first' }, '404': { description: 'Not found' } },
         },
       },
+      '/api/v1/projects/{projectId}/repository': {
+        get: {
+          summary: 'Connected GitHub repository for a project (Phase 6; token never returned)',
+          operationId: 'getRepository',
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
+          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Repository metadata or null' }, '404': { description: 'Project not found' } },
+        },
+        post: {
+          summary: 'Connect a GitHub repository (session auth; optional token stored encrypted)',
+          operationId: 'connectRepository',
+          security: [{ bearerJwt: [] }],
+          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['repository'], properties: { repository: { type: 'string', description: 'owner/name or github.com URL' }, branch: { type: 'string' }, token: { type: 'string', description: 'Optional GitHub token; stored AES-GCM encrypted, never returned' } } } } } },
+          responses: { '201': { description: 'Connected repository metadata' }, '404': { description: 'Repository not found or private without access' }, '422': { description: 'Invalid repository input' }, '429': { description: 'GitHub rate limited (reset time in details)' }, '503': { description: 'Token storage not configured' } },
+        },
+        delete: {
+          summary: 'Disconnect repository and delete its analyses (session auth)',
+          operationId: 'disconnectRepository',
+          security: [{ bearerJwt: [] }],
+          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Disconnected' }, '404': { description: 'No repository connected' } },
+        },
+      },
+      '/api/v1/projects/{projectId}/repository/analyze': {
+        post: {
+          summary: 'Run read-only repository analysis: checks, finding mapping, patch proposals (Phase 6)',
+          operationId: 'analyzeRepository',
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
+          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { branch: { type: 'string' } } } } } },
+          responses: { '201': { description: 'Analysis with checks, mappings, proposals, scope' }, '404': { description: 'Project/repository/branch not found' }, '429': { description: 'GitHub rate limited' } },
+        },
+      },
+      '/api/v1/projects/{projectId}/repository/analyses': {
+        get: {
+          summary: 'List repository analyses for a project (summaries)',
+          operationId: 'listRepoAnalyses',
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
+          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Analysis history, newest first' } },
+        },
+      },
+      '/api/v1/projects/{projectId}/repository/analyses/{analysisId}': {
+        get: {
+          summary: 'Get one repository analysis with checks/mappings/proposals',
+          operationId: 'getRepoAnalysis',
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
+          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }, { name: 'analysisId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Analysis detail' }, '404': { description: 'Not found' } },
+        },
+      },
+      '/api/v1/projects/{projectId}/repository/analyses/{analysisId}/proposals/{proposalId}/download': {
+        get: {
+          summary: 'Download a patch proposal as a .patch file (never auto-applied; no PR creation)',
+          operationId: 'downloadRepoProposal',
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
+          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }, { name: 'analysisId', in: 'path', required: true, schema: { type: 'string' } }, { name: 'proposalId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Unified diff (text/x-patch)' }, '404': { description: 'Not found' } },
+        },
+      },
       '/api/v1/rules': {
         get: {
           summary: 'List registered analyzer rules',

@@ -644,3 +644,95 @@ const apiKeySchema = new Schema<IApiKey>(
 apiKeySchema.index({ userId: 1, createdAt: -1 });
 
 export const ApiKey = mongoose.model<IApiKey>('ApiKey', apiKeySchema);
+
+// ─── Repository + RepoAnalysis (Blueprint Phase 6) ───────
+// Blueprint entity: Repository { projectId, installationId, owner, repo }.
+// Repo reality: no GitHub App installation — a repo is connected by
+// owner/name (public) or with a user-supplied token (private). The token
+// is stored AES-GCM encrypted (select:false) and never returned by the
+// API. Analyses store the full check/mapping/proposal result, like
+// Comparison: a record of what was actually observed at that commit.
+
+export interface IRepository extends Document {
+  projectId: mongoose.Types.ObjectId;
+  owner: string;
+  repo: string;
+  htmlUrl: string;
+  defaultBranch: string;
+  branch: string;
+  visibility: string; // public | private
+  /** AES-GCM ciphertext (v1.iv.tag.data), never selected by default. */
+  tokenCiphertext: string | null;
+  lastAnalyzedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const repositorySchema = new Schema<IRepository>(
+  {
+    projectId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Project',
+      required: true,
+      unique: true,
+      index: true,
+    },
+    owner: { type: String, required: true, trim: true },
+    repo: { type: String, required: true, trim: true },
+    htmlUrl: { type: String, required: true },
+    defaultBranch: { type: String, required: true },
+    branch: { type: String, required: true },
+    visibility: { type: String, enum: ['public', 'private'], default: 'public' },
+    tokenCiphertext: { type: String, default: null, select: false },
+    lastAnalyzedAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+
+export const Repository = mongoose.model<IRepository>('Repository', repositorySchema);
+
+export interface IRepoAnalysis extends Document {
+  repositoryId: mongoose.Types.ObjectId;
+  projectId: mongoose.Types.ObjectId;
+  owner: string;
+  repo: string;
+  branch: string;
+  commitSha: string | null;
+  status: string; // completed | failed
+  summary: Record<string, unknown>;
+  checks: Record<string, unknown>[];
+  findingMappings: Record<string, unknown>[];
+  proposals: Record<string, unknown>[];
+  scope: Record<string, unknown>;
+  errorCode: string | null;
+  errorMessage: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const repoAnalysisSchema = new Schema<IRepoAnalysis>(
+  {
+    repositoryId: { type: Schema.Types.ObjectId, ref: 'Repository', required: true, index: true },
+    projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
+    owner: { type: String, required: true },
+    repo: { type: String, required: true },
+    branch: { type: String, required: true },
+    commitSha: { type: String, default: null },
+    status: { type: String, enum: ['completed', 'failed'], required: true },
+    summary: { type: Schema.Types.Mixed, default: {} },
+    checks: { type: [Schema.Types.Mixed] as unknown as Record<string, unknown>[], default: [] },
+    findingMappings: {
+      type: [Schema.Types.Mixed] as unknown as Record<string, unknown>[],
+      default: [],
+    },
+    proposals: { type: [Schema.Types.Mixed] as unknown as Record<string, unknown>[], default: [] },
+    scope: { type: Schema.Types.Mixed, default: {} },
+    errorCode: { type: String, default: null },
+    errorMessage: { type: String, default: null },
+  },
+  { timestamps: true }
+);
+
+repoAnalysisSchema.index({ projectId: 1, createdAt: -1 });
+
+export const RepoAnalysis = mongoose.model<IRepoAnalysis>('RepoAnalysis', repoAnalysisSchema);

@@ -460,6 +460,83 @@ export interface ComparisonResult {
   };
 }
 
+// ─── GitHub Developer Agent (Blueprint Phase 6) ──────────
+
+export const connectRepositorySchema = z
+  .object({
+    /** "owner/name" or a github.com URL. */
+    repository: z.string().trim().min(3).max(300),
+    branch: z.string().trim().min(1).max(255).optional(),
+    /**
+     * Optional GitHub token (private repos / higher rate limits). Stored
+     * AES-GCM encrypted server-side, never returned by the API.
+     */
+    token: z.string().trim().min(10).max(500).optional(),
+  })
+  .strict();
+
+export type ConnectRepositoryInput = z.infer<typeof connectRepositorySchema>;
+
+export const analyzeRepositorySchema = z
+  .object({
+    branch: z.string().trim().min(1).max(255).optional(),
+  })
+  .strict();
+
+export type AnalyzeRepositoryInput = z.infer<typeof analyzeRepositorySchema>;
+
+export type RepoCheckStatus = 'pass' | 'warn' | 'fail' | 'unknown';
+
+export interface RepoCheck {
+  id: string;
+  title: string;
+  status: RepoCheckStatus;
+  severity: Severity | string;
+  confidence: number;
+  confidenceClass: ConfidenceClass | string;
+  description: string;
+  evidence: { paths: string[]; data?: Record<string, unknown> };
+  remediation: string;
+}
+
+export interface RepoFindingCandidate {
+  path: string;
+  confidence: 'high' | 'medium' | 'low';
+  reason: string;
+}
+
+export interface RepoFindingMapping {
+  findingId: string | null;
+  ruleId: string;
+  title: string;
+  severity: string;
+  candidates: RepoFindingCandidate[];
+  note: string;
+}
+
+export interface RepoPatchProposal {
+  id: string;
+  title: string;
+  description: string;
+  /** Finding/check this proposal addresses, when applicable. */
+  addresses: string[];
+  files: string[];
+  /** Unified diff text, downloadable as a .patch. Never auto-applied. */
+  diff: string;
+  warnings: string[];
+}
+
+export interface RepoAnalysisScope {
+  branch: string;
+  commitSha: string | null;
+  treeEntries: number;
+  treeTruncated: boolean;
+  filesRead: string[];
+  checksRun: string[];
+  checksNotRun: { check: string; reason: string }[];
+  rateLimit: { limit: number | null; remaining: number | null; resetAt: string | null } | null;
+}
+
 // ─── Error Envelope ──────────────────────────────────────
 
 export const errorResponseSchema = z.object({

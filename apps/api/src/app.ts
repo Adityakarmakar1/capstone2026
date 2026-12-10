@@ -15,6 +15,7 @@ import findingsRouter, { rulesRouter } from './routes/findings.js';
 import comparisonsRouter, { projectComparisonsRouter } from './routes/comparisons.js';
 import openapiRouter from './routes/openapi.js';
 import aiRouter, { findingAiRouter, scanAiRouter } from './routes/ai.js';
+import { projectRepositoryRouter } from './routes/github.js';
 
 export function createApp(): Express {
   const app: Express = express();
@@ -67,6 +68,12 @@ export function createApp(): Express {
     message: { error: { code: 'RATE_LIMITED', message: 'Too many scans created, please wait.' } },
   });
 
+  const githubLimiter = rateLimit({
+    windowMs: 60 * 1000, // GitHub API quota is precious (60/hr unauthenticated)
+    max: 10,
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many repository requests, please wait.' } },
+  });
+
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 30,
@@ -88,6 +95,7 @@ export function createApp(): Express {
   app.use('/api/v1/api-keys', apiKeysRouter);
   app.use('/api/v1/projects/:projectId/scans', scanLimiter, projectScansRouter);
   app.use('/api/v1/projects/:projectId/comparisons', projectComparisonsRouter);
+  app.use('/api/v1/projects/:projectId/repository', githubLimiter, projectRepositoryRouter);
   app.use('/api/v1/projects', projectsRouter);
   app.use('/api/v1/scans', scansRouter);
   app.use('/api/v1/comparisons', comparisonsRouter);

@@ -151,7 +151,7 @@ All analyzers in Phase 2+ re-run against stored observations — **no re-crawl r
 | **3** ✅ | Cybersecurity: TLS, transport, headers, cookies, OWASP mapping, scope report |
 | **4** ✅ | AI intelligence (evidence-only explanations, AIRun traces; needs own `SITEIQ_AI_API_KEY`) |
 | **5** ✅ | E-commerce intelligence (detection-gated product/price/availability/rating/trust checks) |
-| 6 | GitHub developer agent |
+| **6** ✅ | GitHub developer agent (read-only repo analysis + patch proposals) |
 | **7** ✅ | Validation + before/after comparison (fingerprint diff, verdict, warnings) |
 | **8** ✅ | REST API + API keys (JWT auth, hashed scoped keys, idempotency) |
 | 9 | Browser extension / SDK |
@@ -255,3 +255,32 @@ It does not deploy anything — CD waits on a hosting decision.
   production 5xx responses never leak internals.
 - Dockerfiles fail on type errors (no `|| true`), run non-root, and the
   worker image tag matches the lockfile Playwright version.
+
+## GitHub developer agent (Phase 6)
+
+Connect a repository per project from the dashboard (**GitHub Repo** on a
+project card) as `owner/name` or a github.com URL. Public repos work
+without a token (GitHub allows ~60 unauthenticated API requests/hour);
+an optional user-supplied token enables private repos and higher limits.
+Tokens are stored AES-GCM encrypted (key derived from
+`SITEIQ_GITHUB_TOKEN_SECRET`, falling back to `SITEIQ_JWT_SECRET`),
+never returned by the API, and connect/disconnect require a logged-in
+session (API keys cannot manage credentials).
+
+Analysis is read-only and deterministic: recursive tree + a bounded set
+of file contents via the GitHub REST API, never executing repository
+code. Checks (finding-style, with evidence paths): README presence/
+quality, license, CI workflows, lockfile vs manifests, committed
+`.env`/key files, `package.json` parse + unpinned deps, test presence,
+Dockerfile, `.gitignore` coverage, `SECURITY.md`, and branch protection
+(reported **unknown** when the token lacks admin permission). Tree
+truncation and rate-limit state are surfaced in the scope report.
+
+Latest website-scan findings are mapped to **candidate** source files
+(path inference with confidence labels — never claimed certainty).
+Fix proposals are downloadable unified diffs for a bounded set of
+issues (`.gitignore`, README skeleton, CI workflow, `SECURITY.md`,
+title/meta placeholders, security-headers snippet). SiteIQ never
+commits, branches, or opens PRs — PR creation is explicitly not built;
+apply a proposal yourself with `git apply siteiq-<id>.patch` after
+review. Dependency CVE/GHSA advisories are not queried in this phase.

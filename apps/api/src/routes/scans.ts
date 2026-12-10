@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { Queue } from 'bullmq';
-import { Project, Scan, Page, PageObservation, Finding, type IPage, type IFinding } from '@siteiq/db';
+import { Project, Scan, Page, PageObservation, Finding, Repository, type IPage, type IFinding } from '@siteiq/db';
 import type { Types } from 'mongoose';
 import {
   createScanSchema,
@@ -139,7 +139,7 @@ projectScansRouter.post(
       res.status(422).json({
         error: {
           code: 'NOT_AVAILABLE',
-          message: `Assessment mode '${rawConfig.assessmentMode}' is not yet available. Only 'external' is supported in Phase 0/1.`,
+          message: `Assessment mode '${rawConfig.assessmentMode}' is not a scan mode. Website scans are 'external'; repository assessment runs separately via the GitHub agent (Phase 6).`,
         },
       });
       return;
@@ -286,9 +286,17 @@ router.get('/:id', async (req: Request, res: Response) => {
   if (has('transport')) checksRun.push('HTTP to HTTPS transport redirect');
   if (commerceDetected) checksRun.push('E-commerce (product structured data, price/availability consistency, trust/policy links, checkout transport)');
   if (externalMetrics && !externalMetrics.error) checksRun.push('External lab/field metrics (PageSpeed Insights / CrUX)');
+  const connectedRepo = await Repository.findOne({ projectId: scan.projectId }).lean();
+  if (connectedRepo) {
+    checksRun.push(
+      `Repository assessment available separately (GitHub agent, Phase 6): ${(connectedRepo as any).owner}/${(connectedRepo as any).repo}`
+    );
+  }
   const checksNotRun = [
     { check: 'Authenticated assessment', reason: 'Only external mode is available; no authorized account connected.' },
-    { check: 'Repository assessment', reason: 'No GitHub repository connected.' },
+    ...(connectedRepo
+      ? []
+      : [{ check: 'Repository assessment', reason: 'No GitHub repository connected.' }]),
     { check: 'AI explanation', reason: 'Available on demand per finding (Phase 4); not run automatically during the scan.' },
     { check: 'Before/after validation', reason: 'Available by comparing two completed scans of this project (Phase 7); manual fixed status alone is not re-observation.' },
   ];
