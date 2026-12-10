@@ -1,4 +1,8 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
+dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../.env') });
+dotenv.config();
 import { Worker, Queue, type Job } from 'bullmq';
 import pino from 'pino';
 import { connectDB } from '@siteiq/db';
