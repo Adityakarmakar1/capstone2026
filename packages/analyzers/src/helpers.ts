@@ -1,4 +1,5 @@
 import {
+  confidenceClassFor,
   generateFingerprint,
   ObservationType,
   type ObservationRecord,
@@ -33,6 +34,7 @@ export function buildFinding(
   params: {
     severity?: RuleFindingInput['severity'];
     confidence?: number;
+    confidenceClass?: RuleFindingInput['confidenceClass'];
     title?: string;
     description: string;
     evidence: FindingEvidence;
@@ -46,11 +48,14 @@ export function buildFinding(
     meta.id
   );
 
+  const severity = params.severity ?? meta.defaultSeverity;
+  const confidence = params.confidence ?? 0.95;
   return {
     ruleId: meta.id,
     category: meta.category,
-    severity: params.severity ?? meta.defaultSeverity,
-    confidence: params.confidence ?? 0.95,
+    severity,
+    confidence,
+    confidenceClass: params.confidenceClass ?? confidenceClassFor(confidence, severity),
     title: params.title ?? meta.name,
     description: params.description,
     evidence: params.evidence,

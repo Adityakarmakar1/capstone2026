@@ -19,12 +19,16 @@ import { seoRules } from './rules/seo.js';
 import { securityRules } from './rules/security.js';
 import { performanceRules } from './rules/performance.js';
 import { accessibilityRules } from './rules/accessibility.js';
+import { contentRules } from './rules/content.js';
+import { uxRules } from './rules/ux.js';
 
 export { computeScores, SEVERITY_WEIGHTS, CORE_CATEGORIES } from './scoring.js';
 export { seoRules } from './rules/seo.js';
 export { securityRules } from './rules/security.js';
 export { performanceRules } from './rules/performance.js';
 export { accessibilityRules } from './rules/accessibility.js';
+export { contentRules } from './rules/content.js';
+export { uxRules } from './rules/ux.js';
 
 export interface AnalysisOutput {
   findings: FindingDTO[];
@@ -73,7 +77,7 @@ export class AnalyzerRegistry {
    */
   async evaluateContext(
     ctx: RuleContext,
-    analyzerVersion: string = '0.2.0',
+    analyzerVersion: string = '0.3.0',
     ignoredByFingerprint?: Map<string, { status: FindingStatus; ignoreReason?: string | null }>
   ): Promise<AnalysisOutput> {
     const rawFindings: RuleFindingInput[] = [];
@@ -136,6 +140,7 @@ export function aggregateFindings(
         category: raw.category,
         severity: raw.severity,
         confidence: raw.confidence,
+        confidenceClass: raw.confidenceClass,
         title: raw.title,
         description: raw.description,
         evidence: raw.evidence,
@@ -170,6 +175,8 @@ export function createDefaultRegistry(): AnalyzerRegistry {
   reg.registerMany(securityRules);
   reg.registerMany(performanceRules);
   reg.registerMany(accessibilityRules);
+  reg.registerMany(contentRules);
+  reg.registerMany(uxRules);
   return reg;
 }
 
@@ -182,7 +189,7 @@ export const registry = createDefaultRegistry();
  */
 export async function analyzeScan(
   scanId: string,
-  analyzerVersion: string = process.env.ANALYZER_VERSION || '0.2.0',
+  analyzerVersion: string = process.env.ANALYZER_VERSION || '0.3.0',
   customRegistry: AnalyzerRegistry = registry
 ): Promise<AnalysisOutput> {
   const scan = await Scan.findById(scanId);

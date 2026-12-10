@@ -9,6 +9,7 @@ import {
   Category,
   FindingStatus,
   AnalysisStatus,
+  ConfidenceClass,
 } from './enums.js';
 
 // ─── Common ──────────────────────────────────────────────
@@ -73,6 +74,7 @@ export const scanConfigSchema = z
       .default(QueryStringPolicy.SORTED_CAPPED),
     maxQueryVariantsPerPath: z.number().int().min(1).max(10).default(3),
     respectRobotsTxt: z.boolean().default(true),
+    externalMetrics: z.boolean().default(false),
     assessmentMode: z
       .nativeEnum(AssessmentMode)
       .default(AssessmentMode.EXTERNAL),
@@ -120,6 +122,31 @@ export const scanScoresSchema = z.object({
 
 export type ScanScores = z.infer<typeof scanScoresSchema>;
 
+export const scanScopeSchema = z.object({
+  assessmentMode: z.string(),
+  targetUrl: z.string(),
+  pagesCrawled: z.number(),
+  pagesFailed: z.number(),
+  pagesSkipped: z.number(),
+  observationTypes: z.array(z.string()),
+  checksRun: z.array(z.string()),
+  checksNotRun: z.array(z.object({ check: z.string(), reason: z.string() })),
+  externalMetricsSource: z.string().nullable(),
+});
+
+export type ScanScope = z.infer<typeof scanScopeSchema>;
+
+export const externalMetricsSchema = z.object({
+  source: z.string(),
+  strategy: z.string(),
+  fetchedAt: z.string(),
+  lab: z.record(z.unknown()).nullable(),
+  field: z.record(z.unknown()).nullable(),
+  error: z.string().nullable().optional(),
+});
+
+export type ExternalMetrics = z.infer<typeof externalMetricsSchema>;
+
 export const scanResponseSchema = z.object({
   id: z.string(),
   projectId: z.string(),
@@ -137,6 +164,8 @@ export const scanResponseSchema = z.object({
   startedAt: z.string().nullable().optional(),
   finishedAt: z.string().nullable().optional(),
   stats: scanStatsSchema,
+  scope: scanScopeSchema.nullable().optional(),
+  externalMetrics: externalMetricsSchema.nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -206,6 +235,11 @@ export interface AffectedPageRef {
   evidence?: FindingEvidence;
 }
 
+export interface OwaspMapping {
+  wstg?: string[];
+  asvs?: string[];
+}
+
 export interface RuleMetadata {
   id: string;
   name: string;
@@ -215,6 +249,7 @@ export interface RuleMetadata {
   remediation: string;
   docsUrl?: string;
   codeExample?: string;
+  owasp?: OwaspMapping;
 }
 
 export interface ObservationRecord {
@@ -252,6 +287,7 @@ export interface RuleFindingInput {
   category: Category;
   severity: Severity;
   confidence: number;
+  confidenceClass: ConfidenceClass;
   title: string;
   description: string;
   evidence: FindingEvidence;
@@ -274,6 +310,7 @@ export interface Finding {
   category: Category;
   severity: Severity;
   confidence: number;
+  confidenceClass: ConfidenceClass;
   title: string;
   description: string;
   evidence: FindingEvidence;

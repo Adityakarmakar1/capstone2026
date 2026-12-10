@@ -63,5 +63,6 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   [Category.PERFORMANCE]: 'Performance',
   [Category.SECURITY]: 'Security',
   [Category.UX]: 'UX',
+  [Category.CONTENT]: 'Content',
   [Category.ECOMMERCE]: 'E-commerce',
 };

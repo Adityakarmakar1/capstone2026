@@ -191,6 +191,8 @@ export async function extractScripts(page: PlaywrightPage) {
       async: boolean;
       defer: boolean;
       type: string | null;
+      integrity: string | null;
+      crossorigin: string | null;
     }> = [];
 
     document.querySelectorAll('script').forEach((script) => {
@@ -200,6 +202,8 @@ export async function extractScripts(page: PlaywrightPage) {
         async: script.async,
         defer: script.defer,
         type: script.getAttribute('type'),
+        integrity: script.getAttribute('integrity'),
+        crossorigin: script.getAttribute('crossorigin'),
       });
     });
 
@@ -226,5 +230,88 @@ export async function extractStylesheets(page: PlaywrightPage) {
     });
 
     return { stylesheets, inlineStyleCount: document.querySelectorAll('style').length };
+  });
+}
+
+
+// ─── Content ────────────────────────────────────────────
+
+/**
+ * Visible-text statistics for content rules. Stores aggregates and a short
+ * hash-friendly sample only — never the full page text.
+ */
+export async function extractContent(page: PlaywrightPage) {
+  return page.evaluate(() => {
+    const clone = document.body ? (document.body.cloneNode(true) as HTMLElement) : null;
+    if (clone) {
+      clone.querySelectorAll('script, style, noscript, svg, nav, header, footer').forEach((el) => el.remove());
+    }
+    const text = (clone?.innerText || '').replace(/\s+/g, ' ').trim();
+    const words = text ? text.split(' ').filter(Boolean) : [];
+    const sentences = text.split(/[.!?]+/).map((s) => s.trim()).filter((s) => s.length > 0);
+    const longSentences = sentences.filter((s) => s.split(' ').length > 35).length;
+    const paragraphs = Array.from(document.querySelectorAll('p'))
+      .map((p) => (p.textContent || '').trim())
+      .filter((p) => p.length > 0);
+    const htmlBytes = document.documentElement.outerHTML.length;
+    // Simple deterministic hash of normalized text for duplicate-content checks.
+    let hash = 0;
+    for (let i = 0; i < text.length; i++) {
+      hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
+    }
+    return {
+      wordCount: words.length,
+      characterCount: text.length,
+      sentenceCount: sentences.length,
+      averageSentenceWords: sentences.length ? Math.round((words.length / sentences.length) * 10) / 10 : 0,
+      longSentenceCount: longSentences,
+      paragraphCount: paragraphs.length,
+      textToHtmlRatio: htmlBytes ? Math.round((text.length / htmlBytes) * 1000) / 1000 : 0,
+      textHash: text ? `h${(hash >>> 0).toString(16)}:${words.length}` : null,
+      sample: text.slice(0, 240),
+    };
+  });
+}
+
+// ─── UX signals ─────────────────────────────────────────
+
+/**
+ * Layout/interaction signals measurable from the rendered page:
+ * horizontal overflow, small tap targets, tiny body text.
+ */
+export async function extractUx(page: PlaywrightPage) {
+  return page.evaluate(() => {
+    const doc = document.documentElement;
+    const viewportWidth = window.innerWidth;
+    const scrollWidth = Math.max(doc.scrollWidth, document.body?.scrollWidth || 0);
+    const interactive = Array.from(
+      document.querySelectorAll('a[href], button, input, select, textarea, [role="button"]')
+    ) as HTMLElement[];
+    let smallTapTargets = 0;
+    const smallExamples: string[] = [];
+    for (const el of interactive) {
+      const rect = el.getBoundingClientRect();
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || rect.width === 0 || rect.height === 0) continue;
+      // WCAG 2.5.8 minimum target size is 24x24 CSS px.
+      if (rect.width < 24 || rect.height < 24) {
+        smallTapTargets++;
+        if (smallExamples.length < 5) {
+          smallExamples.push(
+            `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 40)}" ${Math.round(rect.width)}x${Math.round(rect.height)}`
+          );
+        }
+      }
+    }
+    const bodyFontSize = document.body ? parseFloat(window.getComputedStyle(document.body).fontSize) : null;
+    return {
+      viewportWidth,
+      scrollWidth,
+      hasHorizontalOverflow: scrollWidth > viewportWidth + 1,
+      interactiveCount: interactive.length,
+      smallTapTargetCount: smallTapTargets,
+      smallTapTargetExamples: smallExamples,
+      bodyFontSizePx: bodyFontSize,
+    };
   });
 }

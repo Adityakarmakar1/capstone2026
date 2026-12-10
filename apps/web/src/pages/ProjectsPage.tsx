@@ -73,8 +73,9 @@ function ProjectCard({ project }: { project: Project }) {
   const qc = useQueryClient();
   const { toast } = useToast();
 
+  const [externalMetrics, setExternalMetrics] = useState(false);
   const { mutate: startScan, isPending } = useMutation({
-    mutationFn: () => api.scans.create(project.id),
+    mutationFn: () => api.scans.create(project.id, { config: { externalMetrics } }),
     onSuccess: (res) => {
       toast('Scan queued!', 'success');
       qc.invalidateQueries({ queryKey: ['projects'] });
@@ -111,6 +112,18 @@ function ProjectCard({ project }: { project: Project }) {
           ? `Last scanned ${formatDistanceToNow(new Date(project.lastScanAt), { addSuffix: true })}`
           : 'Never scanned'}
       </div>
+
+      <label
+        className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <input
+          type="checkbox"
+          checked={externalMetrics}
+          onChange={(e) => setExternalMetrics(e.target.checked)}
+        />
+        Include PageSpeed / CrUX metrics (lab + field)
+      </label>
 
       {/* Action */}
       <button

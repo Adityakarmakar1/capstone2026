@@ -1,6 +1,6 @@
 # SiteIQ — Scan. Understand. Fix. Validate.
 
-A comprehensive website scanning and auditing platform that crawls sites, captures evidence, and (in later phases) analyzes for SEO, accessibility, performance, security, and UX issues.
+A comprehensive website scanning and auditing platform that crawls sites, captures evidence, and analyzes for SEO, accessibility, performance, security, UX, and content issues.
 
 ## Quick Start
 
@@ -48,7 +48,7 @@ apps/worker (separate process)
 | `packages/shared` | Zod schemas, types, enums, config |
 | `packages/crawler` | Playwright crawler, SSRF guard |
 | `packages/db` | Mongoose models, seed scripts |
-| `packages/analyzers` | Analyzer registry (Phase 2+) |
+| `packages/analyzers` | Deterministic analyzer rules, scoring, findings |
 | `siteiq-fixtures` | Test sites with planted issues |
 
 ## Scripts
@@ -66,5 +66,6 @@ apps/worker (separate process)
 
 - [x] Phase 0 — Foundation
 - [x] Phase 1 — Crawler
-- [ ] Phase 2 — Analyzers
-- [ ] Phase 3+ — Future phases
+- [x] Phase 2 — Core Website Analysis (SEO/UX/accessibility/content/performance rules; optional PageSpeed/CrUX metrics)
+- [x] Phase 3 — Cybersecurity Engine (TLS, transport, headers, cookies, OWASP mapping, scope report)
+- [ ] Phase 4+ — AI, e-commerce, GitHub agent, validation, API keys, extension, CI/CD

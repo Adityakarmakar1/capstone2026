@@ -19,13 +19,17 @@ export const CORE_CATEGORIES: Category[] = [
   Category.SECURITY,
   Category.PERFORMANCE,
   Category.ACCESSIBILITY,
+  Category.UX,
+  Category.CONTENT,
 ];
 
 const CATEGORY_OVERALL_WEIGHTS: Record<string, number> = {
-  [Category.SECURITY]: 0.30,
-  [Category.ACCESSIBILITY]: 0.25,
-  [Category.SEO]: 0.25,
-  [Category.PERFORMANCE]: 0.20,
+  [Category.SECURITY]: 0.25,
+  [Category.ACCESSIBILITY]: 0.20,
+  [Category.SEO]: 0.20,
+  [Category.PERFORMANCE]: 0.15,
+  [Category.UX]: 0.10,
+  [Category.CONTENT]: 0.10,
 };
 
 /**
@@ -37,7 +41,8 @@ const CATEGORY_OVERALL_WEIGHTS: Record<string, number> = {
  *   so site-wide issues carry full weight while isolated single-page issues on large
  *   sites don't disproportionately crush the score.
  * - Category score = clamp(round(100 - sum(penalties)), 0, 100).
- * - Overall score = weighted average of Security (30%), Accessibility (25%), SEO (25%), Performance (20%).
+ * - Overall score = weighted average of Security (25%), Accessibility (20%), SEO (20%),
+ *   Performance (15%), UX (10%) and Content (10%).
  */
 export function computeScores(findings: Pick<Finding, 'category' | 'severity' | 'status' | 'affectedCount'>[], totalPages: number): ScanScores {
   const safePageCount = Math.max(totalPages, 1);

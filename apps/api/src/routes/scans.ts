@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { Queue } from 'bullmq';
-import { Project, Scan, Page, Finding, type IPage, type IFinding } from '@siteiq/db';
+import { Project, Scan, Page, PageObservation, Finding, type IPage, type IFinding } from '@siteiq/db';
 import type { Types } from 'mongoose';
 import {
   createScanSchema,
@@ -194,6 +194,54 @@ router.get('/:id', async (req: Request, res: Response) => {
     return;
   }
 
+  // Scope / coverage report (Blueprint Phase 3): what was actually checked,
+  // derived from stored observation types, plus what was not run and why.
+  const scanPageIds = await Page.find({ scanId: scan._id }).select('_id').lean();
+  const observationTypes = await PageObservation.distinct('type', {
+    $or: [{ scanId: scan._id }, { pageId: { $in: scanPageIds.map((p) => p._id) } }],
+  });
+  const externalObs = await PageObservation.findOne({ scanId: scan._id, type: 'external_metrics' })
+    .sort({ createdAt: -1 })
+    .lean();
+  const externalMetrics = externalObs ? (externalObs.payload as Record<string, unknown>) : null;
+  const checksRun: string[] = [];
+  const has = (type: string) => observationTypes.includes(type);
+  if (has('meta')) checksRun.push('SEO metadata, headings, links, sitemap');
+  if (has('accessibility')) checksRun.push('Accessibility (axe-core WCAG)');
+  if (has('network_requests')) checksRun.push('Performance (response timing, page weight, images)');
+  if (has('content')) checksRun.push('Content (thin, duplicate, readability)');
+  if (has('ux') || has('console')) checksRun.push('UX (overflow, tap targets, console errors)');
+  if (has('response_headers')) checksRun.push('Security headers, CSP, cookies, mixed content, forms, SRI');
+  if (has('tls')) checksRun.push('TLS certificate and protocol');
+  if (has('transport')) checksRun.push('HTTP to HTTPS transport redirect');
+  if (externalMetrics && !externalMetrics.error) checksRun.push('External lab/field metrics (PageSpeed Insights / CrUX)');
+  const checksNotRun = [
+    { check: 'Authenticated assessment', reason: 'Only external mode is available; no authorized account connected.' },
+    { check: 'Repository assessment', reason: 'No GitHub repository connected.' },
+    { check: 'AI explanation', reason: 'Phase 4 not built; findings carry deterministic remediation only.' },
+    { check: 'E-commerce analysis', reason: 'Phase 5 not built.' },
+    { check: 'Before/after validation', reason: 'Phase 7 not built; fixed status is manual, not re-observed.' },
+  ];
+  if (!externalMetrics) {
+    checksNotRun.push({
+      check: 'External lab/field metrics',
+      reason: 'Not enabled for this scan (set config.externalMetrics or SITEIQ_EXTERNAL_METRICS=1).',
+    });
+  } else if (externalMetrics.error) {
+    checksNotRun.push({ check: 'External lab/field metrics', reason: String(externalMetrics.error) });
+  }
+  const scope = {
+    assessmentMode: scan.config?.assessmentMode ?? 'external',
+    targetUrl: scan.targetUrl,
+    pagesCrawled: scan.stats?.pagesCrawled ?? 0,
+    pagesFailed: scan.stats?.pagesFailed ?? 0,
+    pagesSkipped: scan.stats?.pagesSkipped ?? 0,
+    observationTypes,
+    checksRun,
+    checksNotRun,
+    externalMetricsSource: externalMetrics && !externalMetrics.error ? String(externalMetrics.source ?? 'PageSpeed Insights') : null,
+  };
+
   res.json({
     data: {
       id: scan._id.toString(),
@@ -212,6 +260,8 @@ router.get('/:id', async (req: Request, res: Response) => {
       startedAt: scan.startedAt?.toISOString() ?? null,
       finishedAt: scan.finishedAt?.toISOString() ?? null,
       stats: scan.stats,
+      scope,
+      externalMetrics,
       createdAt: (scan as any).createdAt.toISOString(),
       updatedAt: (scan as any).updatedAt.toISOString(),
     },

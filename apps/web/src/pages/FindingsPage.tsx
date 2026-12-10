@@ -13,6 +13,7 @@ const CATEGORIES = [
   { id: 'performance',   label: 'Performance' },
   { id: 'accessibility', label: 'Accessibility' },
   { id: 'ux',            label: 'UX' },
+  { id: 'content',       label: 'Content' },
 ];
 
 const SEVERITY_BADGE: Record<string, string> = {
@@ -29,6 +30,7 @@ const CATEGORY_BADGE: Record<string, string> = {
   performance:   'bg-brand-yellow/15 text-yellow-800',
   accessibility: 'bg-brand-green/15 text-brand-green',
   ux:            'bg-brand-purple/10 text-brand-purple',
+  content:       'bg-teal-100 text-teal-800',
   ecommerce:     'bg-brand-orange/10 text-brand-orange',
 };
 
@@ -245,6 +247,9 @@ export default function FindingsPage() {
                   <span className={clsx('chip capitalize', SEVERITY_BADGE[f.severity])}>{f.severity}</span>
                   <span className={clsx('chip uppercase text-[10px]', CATEGORY_BADGE[f.category])}>{f.category}</span>
                   <code className="text-[11px] font-mono text-text-muted bg-surface-muted px-2 py-0.5 rounded">{f.ruleId}</code>
+                  {f.confidenceClass && (
+                    <span className="chip bg-gray-100 text-gray-600 text-[10px]">{f.confidenceClass.replace(/_/g, ' ')}</span>
+                  )}
                   {f.status !== 'open' && (
                     <span className="chip bg-gray-100 text-gray-600 capitalize">{f.status}</span>
                   )}
@@ -303,6 +308,22 @@ export default function FindingsPage() {
             </div>
 
             <p className="text-sm text-text-secondary">{selected.description}</p>
+
+            {(selected.confidenceClass || selected.owasp) && (
+              <div className="flex items-center gap-2 flex-wrap text-xs text-text-muted">
+                {selected.confidenceClass && (
+                  <span className="chip bg-gray-100 text-gray-700">
+                    Confidence: {selected.confidenceClass.replace(/_/g, ' ')} ({Math.round(selected.confidence * 100)}%)
+                  </span>
+                )}
+                {selected.owasp?.wstg?.map((ref) => (
+                  <span key={ref} className="chip bg-brand-purple/10 text-brand-purple">OWASP {ref}</span>
+                ))}
+                {selected.owasp?.asvs?.map((ref) => (
+                  <span key={ref} className="chip bg-brand-blue/10 text-brand-blue">OWASP {ref}</span>
+                ))}
+              </div>
+            )}
 
             {/* Evidence */}
             <div className="rounded-xl border border-border bg-surface-muted p-4 space-y-2">

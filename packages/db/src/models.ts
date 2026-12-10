@@ -89,6 +89,7 @@ export interface IScanConfig {
   queryStringPolicy: string;
   maxQueryVariantsPerPath: number;
   respectRobotsTxt: boolean;
+  externalMetrics: boolean;
   assessmentMode: string;
 }
 
@@ -174,6 +175,7 @@ const scanSchema = new Schema<IScan>(
         queryStringPolicy: { type: String, default: 'sorted_capped' },
         maxQueryVariantsPerPath: { type: Number, default: 3 },
         respectRobotsTxt: { type: Boolean, default: true },
+        externalMetrics: { type: Boolean, default: false },
         assessmentMode: { type: String, default: 'external' },
       },
       required: true,
@@ -322,6 +324,11 @@ const pageObservationSchema = new Schema<IPageObservation>(
         'console',
         'robots_txt',
         'sitemap',
+        'content',
+        'ux',
+        'tls',
+        'transport',
+        'external_metrics',
       ],
       required: true,
     },
@@ -376,6 +383,7 @@ export interface IFinding extends Document {
   category: string;
   severity: string;
   confidence: number;
+  confidenceClass: string;
   title: string;
   description: string;
   evidence: IFindingEvidence;
@@ -407,7 +415,7 @@ const findingSchema = new Schema<IFinding>(
     ruleId: { type: String, required: true, index: true },
     category: {
       type: String,
-      enum: ['seo', 'accessibility', 'performance', 'security', 'ux', 'ecommerce'],
+      enum: ['seo', 'accessibility', 'performance', 'security', 'ux', 'content', 'ecommerce'],
       required: true,
       index: true,
     },
@@ -418,6 +426,11 @@ const findingSchema = new Schema<IFinding>(
       index: true,
     },
     confidence: { type: Number, min: 0, max: 1, default: 1 },
+    confidenceClass: {
+      type: String,
+      enum: ['confirmed_observation', 'strong_evidence', 'potential', 'informational'],
+      default: 'confirmed_observation',
+    },
     title: { type: String, required: true },
     description: { type: String, required: true },
     evidence: { type: Schema.Types.Mixed, default: {} },

@@ -55,6 +55,11 @@ export const ObservationType = {
   CONSOLE: 'console',
   ROBOTS_TXT: 'robots_txt',
   SITEMAP: 'sitemap',
+  CONTENT: 'content',
+  UX: 'ux',
+  TLS: 'tls',
+  TRANSPORT: 'transport',
+  EXTERNAL_METRICS: 'external_metrics',
 } as const;
 
 export type ObservationType = (typeof ObservationType)[keyof typeof ObservationType];
@@ -128,7 +133,28 @@ export const Category = {
   PERFORMANCE: 'performance',
   SECURITY: 'security',
   UX: 'ux',
+  CONTENT: 'content',
   ECOMMERCE: 'ecommerce',
 } as const;
 
 export type Category = (typeof Category)[keyof typeof Category];
+
+// ─── Finding confidence classes (Blueprint Phase 3) ──────
+
+export const ConfidenceClass = {
+  CONFIRMED_OBSERVATION: 'confirmed_observation',
+  STRONG_EVIDENCE: 'strong_evidence',
+  POTENTIAL: 'potential',
+  INFORMATIONAL: 'informational',
+} as const;
+
+export type ConfidenceClass = (typeof ConfidenceClass)[keyof typeof ConfidenceClass];
+
+/** Map a numeric confidence (0–1) onto the blueprint confidence classes. */
+export function confidenceClassFor(confidence: number, severity?: string): ConfidenceClass {
+  if (severity === 'info') return ConfidenceClass.INFORMATIONAL;
+  if (confidence >= 0.95) return ConfidenceClass.CONFIRMED_OBSERVATION;
+  if (confidence >= 0.8) return ConfidenceClass.STRONG_EVIDENCE;
+  if (confidence >= 0.5) return ConfidenceClass.POTENTIAL;
+  return ConfidenceClass.INFORMATIONAL;
+}

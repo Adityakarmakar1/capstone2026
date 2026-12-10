@@ -17,6 +17,8 @@ export function toFindingDTO(f: LeanFinding) {
     category: f.category,
     severity: f.severity,
     confidence: f.confidence,
+    confidenceClass: (f as any).confidenceClass ?? 'confirmed_observation',
+    owasp: registry.getRule(f.ruleId)?.metadata.owasp ?? null,
     title: f.title,
     description: f.description,
     evidence: f.evidence,

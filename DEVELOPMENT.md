@@ -104,7 +104,7 @@ siteiq/
 │   ├── shared/     Zod schemas, enums, config, utilities
 │   ├── db/         Mongoose models + seed
 │   ├── crawler/    Playwright crawler engine
-│   └── analyzers/  Analyzer registry (Phase 2+ stub)
+│   └── analyzers/  Analyzer rules (SEO/security/performance/a11y/UX/content)
 ├── siteiq-fixtures/ Test HTTP servers with planted issues
 └── docs/
     └── crawler.md  Crawler architecture reference
@@ -112,7 +112,7 @@ siteiq/
 
 ## Observation Types (stored per page)
 
-`meta` · `headings` · `links` · `images` · `forms` · `scripts` · `stylesheets` · `response_headers` · `network_requests` · `cookies`
+`meta` · `headings` · `links` · `images` · `forms` · `scripts` · `stylesheets` · `response_headers` · `network_requests` · `cookies` · `accessibility` · `console` · `content` · `ux` · site-level `robots_txt` · `sitemap` · `tls` · `transport` · `external_metrics` (opt-in)
 
 All analyzers in Phase 2+ re-run against stored observations — **no re-crawl required**.
 
@@ -122,12 +122,12 @@ All analyzers in Phase 2+ re-run against stored observations — **no re-crawl r
 |---|---|
 | **0** ✅ | Foundation: monorepo, DB, API, Worker |
 | **1** ✅ | Crawler: Playwright, SSRF, URL dedup, extractors |
-| 2 | SEO & Accessibility analyzers |
-| 3 | Security & Performance analyzers |
-| 4 | UX & Content analyzers |
-| 5 | Auth, multi-user, teams |
-| 6 | GitHub PR integration |
-| 7 | Scheduled scans |
-| 8 | API keys & SDK |
-| 9 | Regression diff engine |
-| 10 | AI recommendations |
+| **2** ✅ | Core analysis: SEO, UX, accessibility, content, performance rules; optional PageSpeed/CrUX |
+| **3** ✅ | Cybersecurity: TLS, transport, headers, cookies, OWASP mapping, scope report |
+| 4 | AI intelligence (evidence-only explanations) |
+| 5 | E-commerce intelligence |
+| 6 | GitHub developer agent |
+| 7 | Validation + before/after comparison |
+| 8 | REST API + API keys (API exists; keys pending) |
+| 9 | Browser extension / SDK |
+| 10 | CI/CD + production hardening |

@@ -4,8 +4,9 @@ import { Page, PageObservation, Scan, type IScan, type IScanConfig, type IExtrac
 import { PageStatus, PageErrorCode, ObservationType, type ScanStats } from '@siteiq/shared';
 import { validateURLWithDNS, isBlockedNavigationScheme } from './ssrf.js';
 import { normalizeUrl, isSameOrigin, isNavigableUrl, UrlDeduplicator } from './normalizer.js';
-import { extractMeta, extractHeadings, extractLinks, extractImages, extractForms, extractScripts, extractStylesheets } from './extractors.js';
+import { extractMeta, extractHeadings, extractLinks, extractImages, extractForms, extractScripts, extractStylesheets, extractContent, extractUx } from './extractors.js';
 import { captureSiteFiles, type RobotsHandle } from './site-files.js';
+import { captureSiteSecurity } from './site-security.js';
 
 // ─── Types ───────────────────────────────────────────────
 
@@ -166,13 +167,31 @@ export async function crawlSite(
       type: ObservationType.ROBOTS_TXT,
     }).lean();
     let robots: RobotsHandle | null = null;
+    const existingTlsObs = await PageObservation.findOne({
+      scanId: scan._id,
+      type: ObservationType.TLS,
+    }).lean();
+    const siteJobs: Array<Promise<void>> = [];
     if (!existingSiteObs) {
-      const siteFiles = await captureSiteFiles(scan._id, scan.targetUrl);
-      robots = siteFiles.robots;
-      if (siteFiles.sitemapUrls.length > 0) {
-        addEvent('sitemap.captured', `Discovered ${siteFiles.sitemapUrls.length} URLs in sitemap`);
-      }
+      siteJobs.push(
+        captureSiteFiles(scan._id, scan.targetUrl).then((siteFiles) => {
+          robots = siteFiles.robots;
+          if (siteFiles.sitemapUrls.length > 0) {
+            addEvent('sitemap.captured', `Discovered ${siteFiles.sitemapUrls.length} URLs in sitemap`);
+          }
+        })
+      );
     }
+    if (!existingTlsObs) {
+      // Phase 2/3 site evidence: TLS, HTTP->HTTPS transport, optional
+      // PageSpeed/CrUX metrics. Runs alongside site-files capture.
+      siteJobs.push(
+        captureSiteSecurity(scan._id, scan.targetUrl, {
+          externalMetrics: (config as { externalMetrics?: boolean }).externalMetrics,
+        })
+      );
+    }
+    await Promise.allSettled(siteJobs);
 
     // Launch browser
     browser = await chromium.launch({
@@ -559,6 +578,7 @@ async function crawlPage(
       const extractorErrors = await captureObservations(
         page,
         pageRecord._id,
+        ctx.scan._id,
         context,
         networkRecords,
         cookiesBefore,
@@ -691,18 +711,19 @@ async function navigateWithReadiness(
 async function captureObservations(
   page: PlaywrightPage,
   pageId: unknown,
+  scanId: unknown,
   context: BrowserContext,
   networkRecords: NetworkRecord[],
   cookiesBefore: Array<{ name: string; value: string; domain: string; path: string; secure: boolean; httpOnly: boolean; sameSite: string; expires: number }>,
   consoleState: ConsoleSignalState
 ): Promise<IExtractorError[]> {
-  const observations: Array<{ pageId: unknown; type: ObservationType; payload: Record<string, unknown>; schemaVersion: number }> = [];
+  const observations: Array<{ pageId: unknown; scanId: unknown; type: ObservationType; payload: Record<string, unknown>; schemaVersion: number }> = [];
   const extractorErrors: IExtractorError[] = [];
 
   const runExtractor = async (name: string, type: ObservationType, fn: () => Promise<Record<string, unknown>>) => {
     try {
       const payload = await fn();
-      observations.push({ pageId, type, payload, schemaVersion: 1 });
+      observations.push({ pageId, scanId, type, payload, schemaVersion: 1 });
     } catch (err) {
       extractorErrors.push({
         extractor: name,
@@ -718,11 +739,14 @@ async function captureObservations(
   await runExtractor('forms', ObservationType.FORMS, () => extractForms(page));
   await runExtractor('scripts', ObservationType.SCRIPTS, () => extractScripts(page));
   await runExtractor('stylesheets', ObservationType.STYLESHEETS, () => extractStylesheets(page));
+  await runExtractor('content', ObservationType.CONTENT, () => extractContent(page));
+  await runExtractor('ux', ObservationType.UX, () => extractUx(page));
 
   // Network requests
   if (networkRecords.length > 0) {
     observations.push({
       pageId,
+      scanId,
       type: ObservationType.NETWORK_REQUESTS,
       payload: { requests: networkRecords.slice(0, MAX_NETWORK_RECORDS_PER_PAGE) },
       schemaVersion: 1,
@@ -732,6 +756,7 @@ async function captureObservations(
   // Console errors, page errors & failed requests
   observations.push({
     pageId,
+    scanId,
     type: ObservationType.CONSOLE,
     payload: {
       errors: consoleState.errors,

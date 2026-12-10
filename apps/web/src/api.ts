@@ -95,6 +95,7 @@ export interface ScanConfig {
   concurrency: number;
   queryStringPolicy: string;
   respectRobotsTxt: boolean;
+  externalMetrics?: boolean;
   assessmentMode: string;
 }
 
@@ -114,6 +115,27 @@ export interface ScanScores {
   totalFindings: number;
 }
 
+export interface ScanScope {
+  assessmentMode: string;
+  targetUrl: string;
+  pagesCrawled: number;
+  pagesFailed: number;
+  pagesSkipped: number;
+  observationTypes: string[];
+  checksRun: string[];
+  checksNotRun: { check: string; reason: string }[];
+  externalMetricsSource: string | null;
+}
+
+export interface ExternalMetrics {
+  source: string;
+  strategy: string;
+  fetchedAt: string;
+  lab: { source?: string; scores?: Record<string, number | null>; metrics?: Record<string, number | null> } | null;
+  field: { source?: string; overallCategory?: string | null; metrics?: Record<string, { percentile: number | null; category: string | null }> } | null;
+  error?: string | null;
+}
+
 export interface Scan {
   id: string;
   projectId: string;
@@ -131,6 +153,8 @@ export interface Scan {
   startedAt: string | null;
   finishedAt: string | null;
   stats: ScanStats;
+  scope?: ScanScope | null;
+  externalMetrics?: ExternalMetrics | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -175,9 +199,11 @@ export interface Finding {
   scanId: string;
   projectId: string;
   ruleId: string;
-  category: 'seo' | 'accessibility' | 'performance' | 'security' | 'ux' | 'ecommerce';
+  category: 'seo' | 'accessibility' | 'performance' | 'security' | 'ux' | 'content' | 'ecommerce';
   severity: 'critical' | 'high' | 'medium' | 'low' | 'info';
   confidence: number;
+  confidenceClass?: string;
+  owasp?: { wstg?: string[]; asvs?: string[] } | null;
   title: string;
   description: string;
   evidence: FindingEvidence;
@@ -211,6 +237,7 @@ export interface RuleMetadata {
   remediation: string;
   docsUrl?: string;
   codeExample?: string;
+  owasp?: { wstg?: string[]; asvs?: string[] };
 }
 
 export interface Health {

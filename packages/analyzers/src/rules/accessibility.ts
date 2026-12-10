@@ -1,5 +1,6 @@
 import {
   Category,
+  ConfidenceClass,
   ObservationType,
   PageStatus,
   Severity,
@@ -184,6 +185,7 @@ export const axeCoreRule: Rule = {
           category: Category.ACCESSIBILITY,
           severity: mapAxeImpact(v.impact),
           confidence: 0.95,
+          confidenceClass: ConfidenceClass.CONFIRMED_OBSERVATION,
           title: v.help || v.id,
           description: v.description || `axe-core rule "${v.id}" reported ${v.nodes?.length ?? 1} node violation(s).`,
           evidence: {

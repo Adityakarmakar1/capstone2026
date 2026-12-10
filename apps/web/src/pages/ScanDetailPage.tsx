@@ -15,6 +15,8 @@ const CATEGORY_META = [
   { id: 'security',      label: 'Security',      color: '#F25C93' },
   { id: 'performance',   label: 'Performance',   color: '#F5B800' },
   { id: 'accessibility', label: 'Accessibility', color: '#3DBE94' },
+  { id: 'ux',            label: 'UX',            color: '#8B5CF6' },
+  { id: 'content',       label: 'Content',       color: '#14B8A6' },
 ];
 
 function scoreColor(score: number): string {
@@ -205,7 +207,7 @@ export default function ScanDetailPage() {
           </div>
 
           {scores ? (
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
               {/* Overall score */}
               <button
                 type="button"
@@ -239,10 +241,64 @@ export default function ScanDetailPage() {
               })}
             </div>
           ) : analysisInFlight ? (
-            <div className="grid grid-cols-5 gap-4">
-              {[...Array(5)].map((_, i) => <div key={i} className="skeleton h-28" />)}
+            <div className="grid grid-cols-4 lg:grid-cols-7 gap-4">
+              {[...Array(7)].map((_, i) => <div key={i} className="skeleton h-28" />)}
             </div>
           ) : null}
+        </div>
+      )}
+
+      {/* ── Scope / coverage + external metrics ── */}
+      {scan.scope && (
+        <div className="card space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-text-secondary">Scope & Coverage</h2>
+            <p className="text-xs text-text-muted mt-0.5">
+              {scan.scope.assessmentMode} assessment of {scan.scope.targetUrl} — {scan.scope.pagesCrawled} page(s) crawled,
+              {' '}{scan.scope.pagesFailed} failed, {scan.scope.pagesSkipped} skipped. This is an external observation report,
+              not an exhaustive security verdict.
+            </p>
+          </div>
+          <div className="grid md:grid-cols-2 gap-4 text-sm">
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-2">Checks run</h3>
+              <ul className="space-y-1 text-text-secondary">
+                {scan.scope.checksRun.length
+                  ? scan.scope.checksRun.map((check) => <li key={check}>✓ {check}</li>)
+                  : <li>No checks recorded yet.</li>}
+              </ul>
+            </div>
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-2">Not run</h3>
+              <ul className="space-y-1 text-text-secondary">
+                {scan.scope.checksNotRun.map((item) => (
+                  <li key={item.check}>— {item.check}: <span className="text-text-muted">{item.reason}</span></li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          {scan.externalMetrics && !scan.externalMetrics.error && (
+            <div className="rounded-xl border border-border bg-surface-muted p-4 space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+                External metrics — {scan.externalMetrics.source} ({scan.externalMetrics.strategy})
+              </h3>
+              {scan.externalMetrics.lab?.scores && (
+                <p className="text-sm text-text-secondary">
+                  <strong className="text-text-primary">Lab (Lighthouse):</strong>{' '}
+                  {Object.entries(scan.externalMetrics.lab.scores)
+                    .map(([key, value]) => `${key.replace(/-/g, ' ')} ${value ?? '—'}`)
+                    .join(' · ')}
+                </p>
+              )}
+              <p className="text-sm text-text-secondary">
+                <strong className="text-text-primary">Field (CrUX):</strong>{' '}
+                {scan.externalMetrics.field
+                  ? `overall ${scan.externalMetrics.field.overallCategory ?? '—'}`
+                  : 'no field data available for this URL'}
+              </p>
+              <p className="text-xs text-text-muted">Lab and field data are labelled separately and kept apart from SiteIQ findings.</p>
+            </div>
+          )}
         </div>
       )}
 
