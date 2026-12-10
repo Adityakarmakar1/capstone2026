@@ -3,6 +3,7 @@ import { Project, type IProject } from '@siteiq/db';
 import type { Types } from 'mongoose';
 import { createProjectSchema } from '@siteiq/shared';
 import { validateBody } from '../middleware/validate.js';
+import { projectScopeDenied } from '../middleware/auth.js';
 import { validateURLWithDNS } from '@siteiq/crawler';
 import logger from '../logger.js';
 
@@ -29,7 +30,8 @@ const router: Router = Router();
 router.get('/', async (req: Request, res: Response) => {
   try {
     const userId = (req as any).user.id;
-    const projects = await Project.find({ userId })
+    const scopedProjectId = (req as any).user.apiKeyProjectId;
+    const projects = await Project.find(scopedProjectId ? { userId, _id: scopedProjectId } : { userId })
       .sort({ createdAt: -1 })
       .lean<LeanProject[]>();
 
@@ -48,6 +50,10 @@ router.get('/', async (req: Request, res: Response) => {
  * Create a new project. Root URL is SSRF-validated.
  */
 router.post('/', validateBody(createProjectSchema), async (req: Request, res: Response) => {
+  if ((req as any).user.apiKeyProjectId) {
+    res.status(403).json({ error: { code: 'INSUFFICIENT_SCOPE', message: 'Project-scoped API keys cannot create projects.' } });
+    return;
+  }
   const userId = (req as any).user.id;
   const { name, rootUrl } = req.body;
 
@@ -82,7 +88,7 @@ router.get('/:id', async (req: Request, res: Response) => {
   const userId = (req as any).user.id;
   const project = await Project.findOne({ _id: req.params.id, userId }).lean<LeanProject>();
 
-  if (!project) {
+  if (!project || projectScopeDenied(req, (project as any)._id)) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found' } });
     return;
   }

@@ -1,12 +1,22 @@
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { api, tokenStore } from '../api.ts';
 import clsx from 'clsx';
 
 const navItems = [
   { to: '/projects', label: 'Projects', icon: GridIcon },
+  { to: '/api-keys', label: 'API Keys', icon: KeyIcon },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
 export default function Layout() {
+  const navigate = useNavigate();
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: api.auth.me });
+  async function logout() {
+    try { await api.auth.logout(); } catch { /* token discard is what matters */ }
+    tokenStore.clear();
+    navigate('/login', { replace: true });
+  }
   return (
     <div className="flex min-h-dvh bg-surface-base">
       {/* ── Sidebar ── */}
@@ -41,7 +51,9 @@ export default function Layout() {
         </nav>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-border">
+        <div className="px-6 py-4 border-t border-border space-y-2">
+          {me?.data.email && <p className="text-xs text-text-muted truncate">{me.data.email}</p>}
+          <button onClick={logout} className="btn-ghost w-full justify-start px-0 text-sm">Log out</button>
           <p className="text-xs text-text-muted">v{__APP_VERSION__}</p>
         </div>
       </aside>
@@ -108,3 +120,11 @@ function SettingsIcon({ className }: { className?: string }) {
 }
 
 declare const __APP_VERSION__: string;
+
+function KeyIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="7.5" cy="15.5" r="4.5" /><path d="m11 12 9.5-9.5" /><path d="M16 5l3 3" />
+    </svg>
+  );
+}

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AIRun, Finding, Project } from '@siteiq/db';
 import { registry } from '@siteiq/analyzers';
 import { validateBody } from '../middleware/validate.js';
+import { projectScopeDenied } from '../middleware/auth.js';
 import logger from '../logger.js';
 import {
   PROMPT_VERSION,
@@ -41,8 +42,8 @@ async function ownedFinding(req: Request, findingId: string) {
   const userId = (req as any).user.id;
   const finding: any = await Finding.findById(findingId).lean();
   if (!finding) return null;
-  const project = await Project.findOne({ _id: finding.projectId, userId }).lean();
-  return project ? finding : null;
+  const project: any = await Project.findOne({ _id: finding.projectId, userId }).lean();
+  return project && !projectScopeDenied(req, project._id) ? finding : null;
 }
 
 /** GET /api/v1/ai/status — configured or not (names only, never the key). */
@@ -181,7 +182,7 @@ scanAiRouter.get('/:id/ai-runs', async (req: Request, res: Response) => {
   // Ownership: runs belong to a project; verify it belongs to the user.
   if (runs.length) {
     const project = await Project.findOne({ _id: runs[0].projectId, userId }).lean();
-    if (!project) {
+    if (!project || projectScopeDenied(req, (project as any)._id)) {
       res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Scan not found' } });
       return;
     }

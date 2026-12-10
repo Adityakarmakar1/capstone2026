@@ -13,9 +13,11 @@ import {
 } from '@siteiq/shared';
 import { analyzeScan } from '@siteiq/analyzers';
 import { validateBody, validateQuery } from '../middleware/validate.js';
+import { projectScopeDenied } from '../middleware/auth.js';
 import { validateURLWithDNS } from '@siteiq/crawler';
 import { toFindingDTO } from './findings.js';
 import logger, { createScanLogger } from '../logger.js';
+import { createHash } from 'node:crypto';
 
 type LeanPage = IPage & { _id: Types.ObjectId; createdAt: Date };
 type LeanFinding = IFinding & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
@@ -62,7 +64,7 @@ projectScansRouter.get('/', async (req: Request, res: Response) => {
   const { projectId } = req.params;
 
   const project = await Project.findOne({ _id: projectId, userId }).lean();
-  if (!project) {
+  if (!project || projectScopeDenied(req, (project as any)._id)) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found' } });
     return;
   }
@@ -97,7 +99,7 @@ projectScansRouter.post(
 
     // Ownership check
     const project = await Project.findOne({ _id: projectId, userId }).lean();
-    if (!project) {
+    if (!project || projectScopeDenied(req, (project as any)._id)) {
       res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found' } });
       return;
     }
@@ -140,6 +142,29 @@ projectScansRouter.post(
       concurrency: Math.min(rawConfig?.concurrency ?? configDefaults.concurrency, parseInt(process.env.SCAN_CONCURRENCY_HARD || '4')),
     });
 
+    // Idempotency-Key (Phase 8): safe retries for CI/API clients. Same key +
+    // same request replays the original scan; same key + different request 409s.
+    const idempotencyKey = (req.header('idempotency-key') || '').trim() || null;
+    if (idempotencyKey && idempotencyKey.length > 128) {
+      res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Idempotency-Key must be at most 128 characters' } });
+      return;
+    }
+    const idempotencyRequestHash = idempotencyKey
+      ? createHash('sha256').update(JSON.stringify({ targetUrl, config: parsedConfig })).digest('hex')
+      : null;
+    if (idempotencyKey) {
+      const existing: any = await Scan.findOne({ projectId, idempotencyKey }).lean();
+      if (existing) {
+        if (existing.idempotencyRequestHash !== idempotencyRequestHash) {
+          res.status(409).json({ error: { code: 'IDEMPOTENCY_CONFLICT', message: 'Idempotency-Key was already used with a different request' } });
+          return;
+        }
+        res.setHeader('Idempotent-Replayed', 'true');
+        res.status(202).json({ data: { scanId: existing._id.toString(), replayed: true } });
+        return;
+      }
+    }
+
     try {
       const scan = await Scan.create({
         projectId,
@@ -147,6 +172,8 @@ projectScansRouter.post(
         status: ScanStatus.QUEUED,
         config: parsedConfig,
         scannerVersion: process.env.SCANNER_VERSION || '0.1.0',
+        idempotencyKey,
+        idempotencyRequestHash,
       });
 
       // Update project last scan status
@@ -169,7 +196,16 @@ projectScansRouter.post(
       scanLog.info({ targetUrl, config: parsedConfig }, 'scan.queued');
 
       res.status(202).json({ data: { scanId: scan._id.toString() } });
-    } catch (err) {
+    } catch (err: any) {
+      // Lost a race on the unique (projectId, idempotencyKey) index: replay.
+      if (idempotencyKey && err?.code === 11000) {
+        const existing: any = await Scan.findOne({ projectId, idempotencyKey }).lean();
+        if (existing && existing.idempotencyRequestHash === idempotencyRequestHash) {
+          res.setHeader('Idempotent-Replayed', 'true');
+          res.status(202).json({ data: { scanId: existing._id.toString(), replayed: true } });
+          return;
+        }
+      }
       logger.error({ err }, 'Failed to create scan');
       res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Failed to create scan' } });
     }
@@ -189,7 +225,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 
   // Ownership via project
   const project = await Project.findOne({ _id: scan.projectId, userId }).lean();
-  if (!project) {
+  if (!project || projectScopeDenied(req, (project as any)._id)) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Scan not found' } });
     return;
   }
@@ -280,7 +316,7 @@ router.post('/:id/cancel', async (req: Request, res: Response) => {
   }
 
   const project = await Project.findOne({ _id: scan.projectId, userId }).lean();
-  if (!project) {
+  if (!project || projectScopeDenied(req, (project as any)._id)) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Scan not found' } });
     return;
   }
@@ -321,7 +357,7 @@ router.get('/:id/pages', validateQuery(pagesQuerySchema), async (req: Request, r
   }
 
   const project = await Project.findOne({ _id: scan.projectId, userId }).lean();
-  if (!project) {
+  if (!project || projectScopeDenied(req, (project as any)._id)) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Scan not found' } });
     return;
   }
@@ -372,7 +408,7 @@ router.post('/:id/analyze', async (req: Request, res: Response) => {
   }
 
   const project = await Project.findOne({ _id: scan.projectId, userId }).lean();
-  if (!project) {
+  if (!project || projectScopeDenied(req, (project as any)._id)) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Scan not found' } });
     return;
   }
@@ -416,7 +452,7 @@ router.get('/:id/findings', validateQuery(findingsQuerySchema), async (req: Requ
   }
 
   const project = await Project.findOne({ _id: scan.projectId, userId }).lean();
-  if (!project) {
+  if (!project || projectScopeDenied(req, (project as any)._id)) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Scan not found' } });
     return;
   }

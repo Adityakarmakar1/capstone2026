@@ -12,10 +12,10 @@ async function seed() {
 
   const existing = await User.findOne({ email });
   if (existing) {
-    console.log(`✅ Dev user already exists: ${email} (${existing._id})`);
+    console.log(`✅ Dev user already exists: ${email} (${existing._id}) — register in the dashboard to adopt its data.`);
   } else {
     const user = await User.create({ email });
-    console.log(`✅ Seeded dev user: ${email} (${user._id})`);
+    console.log(`✅ Seeded dev user: ${email} (${user._id}) — first dashboard registration adopts this account.`);
   }
 
   await disconnectDB();

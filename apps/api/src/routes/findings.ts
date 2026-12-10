@@ -4,6 +4,7 @@ import type { Types } from 'mongoose';
 import { FindingStatus, updateFindingSchema, type Finding as FindingDTO } from '@siteiq/shared';
 import { computeScores, registry } from '@siteiq/analyzers';
 import { validateBody } from '../middleware/validate.js';
+import { projectScopeDenied } from '../middleware/auth.js';
 import logger from '../logger.js';
 
 type LeanFinding = IFinding & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
@@ -52,7 +53,7 @@ router.patch('/:id', validateBody(updateFindingSchema), async (req: Request, res
   }
 
   const project = await Project.findOne({ _id: finding.projectId, userId }).lean();
-  if (!project) {
+  if (!project || projectScopeDenied(req, (project as any)._id)) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Finding not found' } });
     return;
   }

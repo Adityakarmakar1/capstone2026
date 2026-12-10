@@ -14,11 +14,11 @@ cp .env.example .env
 # 3. Start infrastructure (MongoDB + Redis)
 docker compose up -d mongo redis
 
-# 4. Seed the dev user
-pnpm db:seed
-
-# 5. Start all services
+# 4. Start all services
 pnpm dev
+
+# 5. Open the dashboard and register — your first account adopts any
+#    existing seeded dev-user projects/scans automatically.
 ```
 
 Dashboard opens at **http://localhost:5173**  
@@ -72,6 +72,6 @@ apps/worker (separate process)
 - [x] Phase 4 — AI intelligence (evidence-only finding explanations via OpenAI-compatible adapter, schema-validated, AIRun traces; live calls need your own `SITEIQ_AI_API_KEY` — see `.env.example`)
 - [ ] Phase 5 — E-commerce intelligence (not built)
 - [ ] Phase 6 — GitHub developer agent (not built)
-- [ ] Phase 8 — REST API + API keys (API exists; keys/auth pending)
+- [x] Phase 8 — REST API + API keys (email/password JWT auth, hashed scoped revocable API keys, idempotent scan creation)
 - [ ] Phase 9 — Browser extension / SDK (not built)
 - [ ] Phase 10 — CI/CD + production hardening (not built)

@@ -8,6 +8,7 @@ export {
   Finding,
   Comparison,
   AIRun,
+  ApiKey,
   type IUser,
   type IProject,
   type IScan,
@@ -24,4 +25,5 @@ export {
   type IAffectedPageRef,
   type IComparison,
   type IAIRun,
+  type IApiKey,
 } from './models.js';

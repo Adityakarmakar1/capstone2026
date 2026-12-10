@@ -61,13 +61,10 @@ export default function SettingsPage() {
         <SettingRow label="Query String Policy"><code className="font-mono text-xs">sorted_capped</code></SettingRow>
       </div>
 
-      {/* Future sections (disabled) */}
-      <div className="card opacity-60 pointer-events-none select-none space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-text-secondary">API Keys</h2>
-          <span className="chip bg-brand-purple/10 text-brand-purple">Phase 8</span>
-        </div>
-        <p className="text-sm text-text-muted">API key management and SDK access will be available in Phase 8.</p>
+      <div className="card space-y-2">
+        <h2 className="text-sm font-semibold text-text-secondary">API Keys</h2>
+        <p className="text-sm text-text-muted">Create scoped, revocable keys for CI and scripts.</p>
+        <a href="/api-keys" className="btn-secondary inline-flex">Manage API keys</a>
       </div>
 
       <div className="card opacity-60 pointer-events-none select-none space-y-4">
@@ -78,12 +75,9 @@ export default function SettingsPage() {
         <p className="text-sm text-text-muted">Automated scan triggers on pull requests will be available in Phase 6.</p>
       </div>
 
-      {/* Auth info */}
-      <div className="card border-brand-yellow/40 bg-yellow-50">
-        <h2 className="text-sm font-semibold text-yellow-700 mb-2">Phase 0 Auth</h2>
-        <p className="text-xs text-yellow-700">
-          Currently using a single seeded dev user (<code className="font-mono">DEV_USER_EMAIL</code>). Real auth (sessions/OIDC) plugs in via a single <code className="font-mono">requireUser</code> hook in Phase 5+.
-        </p>
+      <div className="card space-y-2">
+        <h2 className="text-sm font-semibold text-text-secondary">Account</h2>
+        <p className="text-sm text-text-muted">Email + password login with JWT sessions (Phase 8). API keys use read/write scopes and can be restricted to one project.</p>
       </div>
     </div>
   );

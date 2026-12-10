@@ -4,6 +4,8 @@ import mongoose, { Schema, type Document } from 'mongoose';
 
 export interface IUser extends Document {
   email: string;
+  /** scrypt hash (Phase 8). Null for the pre-Phase-8 seeded dev user until claimed. */
+  passwordHash: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -17,6 +19,11 @@ const userSchema = new Schema<IUser>(
       lowercase: true,
       trim: true,
       index: true,
+    },
+    passwordHash: {
+      type: String,
+      default: null,
+      select: false,
     },
   },
   { timestamps: true }
@@ -126,6 +133,8 @@ export interface IScan extends Document {
   scores: IScanScores | null;
   config: IScanConfig;
   scannerVersion: string;
+  idempotencyKey: string | null;
+  idempotencyRequestHash: string | null;
   errorCode: string | null;
   errorMessage: string | null;
   cancelRequestedAt: Date | null;
@@ -184,6 +193,9 @@ const scanSchema = new Schema<IScan>(
       type: String,
       required: true,
     },
+    // Phase 8: Idempotency-Key replay protection for scan creation.
+    idempotencyKey: { type: String, default: null },
+    idempotencyRequestHash: { type: String, default: null },
     errorCode: { type: String, default: null },
     errorMessage: { type: String, default: null },
     cancelRequestedAt: { type: Date, default: null },
@@ -215,6 +227,11 @@ const scanSchema = new Schema<IScan>(
 scanSchema.index({ projectId: 1, createdAt: -1 });
 // For sweeper / stalled-job recovery
 scanSchema.index({ status: 1, createdAt: -1 });
+// One scan per (project, Idempotency-Key); sparse so keyless scans don't collide.
+scanSchema.index(
+  { projectId: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }
+);
 
 export const Scan = mongoose.model<IScan>('Scan', scanSchema);
 
@@ -580,3 +597,46 @@ aiRunSchema.index({ findingId: 1, inputHash: 1, model: 1, promptVersion: 1, stat
 aiRunSchema.index({ scanId: 1, createdAt: -1 });
 
 export const AIRun = mongoose.model<IAIRun>('AIRun', aiRunSchema);
+
+// ─── APIKey (Blueprint Phase 8) ──────────────────────────
+// Blueprint entity: APIKey { projectId, prefix, hash, scopes, revokedAt }.
+// Raw keys are shown once at creation and never stored — only the SHA-256
+// hash and a display prefix. projectId null = all of the owner's projects.
+export interface IApiKey extends Document {
+  userId: mongoose.Types.ObjectId;
+  projectId: mongoose.Types.ObjectId | null;
+  name: string;
+  prefix: string;
+  keyHash: string;
+  scopes: string[]; // 'read' | 'write'
+  lastUsedAt: Date | null;
+  revokedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const apiKeySchema = new Schema<IApiKey>(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    projectId: { type: Schema.Types.ObjectId, ref: 'Project', default: null, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    prefix: { type: String, required: true },
+    keyHash: { type: String, required: true, unique: true, index: true, select: false },
+    scopes: {
+      type: [String],
+      enum: ['read', 'write'],
+      default: ['read'],
+      validate: {
+        validator: (v: string[]) => v.length > 0,
+        message: 'At least one scope is required',
+      },
+    },
+    lastUsedAt: { type: Date, default: null },
+    revokedAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+
+apiKeySchema.index({ userId: 1, createdAt: -1 });
+
+export const ApiKey = mongoose.model<IApiKey>('ApiKey', apiKeySchema);

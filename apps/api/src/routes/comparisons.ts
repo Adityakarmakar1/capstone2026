@@ -16,6 +16,7 @@ import {
 } from '@siteiq/shared';
 import { compareScans, comparisonRejectionReasons } from '@siteiq/analyzers';
 import { validateBody } from '../middleware/validate.js';
+import { projectScopeDenied } from '../middleware/auth.js';
 import logger from '../logger.js';
 
 type LeanScan = IScan & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
@@ -118,7 +119,7 @@ projectComparisonsRouter.post(
 
     try {
       const project = await Project.findOne({ _id: projectId, userId }).lean();
-      if (!project) {
+      if (!project || projectScopeDenied(req, (project as any)._id)) {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found' } });
         return;
       }
@@ -210,7 +211,7 @@ projectComparisonsRouter.get('/', async (req: Request, res: Response) => {
   const { projectId } = req.params;
 
   const project = await Project.findOne({ _id: projectId, userId }).lean();
-  if (!project) {
+  if (!project || projectScopeDenied(req, (project as any)._id)) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found' } });
     return;
   }
@@ -240,7 +241,7 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 
   const project = await Project.findOne({ _id: comparison.projectId, userId }).lean();
-  if (!project) {
+  if (!project || projectScopeDenied(req, (project as any)._id)) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Comparison not found' } });
     return;
   }

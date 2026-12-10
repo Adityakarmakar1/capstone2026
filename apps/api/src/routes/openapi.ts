@@ -28,17 +28,65 @@ router.get('/', (_req: Request, res: Response) => {
           },
         },
       },
+      '/api/v1/auth/register': {
+        post: {
+          summary: 'Register (first registration adopts seeded dev-user data)',
+          operationId: 'register',
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email', 'password'], properties: { email: { type: 'string', format: 'email' }, password: { type: 'string', minLength: 8 } } } } } },
+          responses: { '201': { description: 'Session token + user' }, '409': { description: 'Email already registered' } },
+        },
+      },
+      '/api/v1/auth/login': {
+        post: {
+          summary: 'Log in with email + password',
+          operationId: 'login',
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email', 'password'], properties: { email: { type: 'string', format: 'email' }, password: { type: 'string' } } } } } },
+          responses: { '200': { description: 'Session token + user' }, '401': { description: 'Invalid email or password' } },
+        },
+      },
+      '/api/v1/auth/me': {
+        get: {
+          summary: 'Current authenticated user',
+          operationId: 'getMe',
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
+          responses: { '200': { description: 'Current user' }, '401': { description: 'Unauthenticated' } },
+        },
+      },
+      '/api/v1/api-keys': {
+        get: {
+          summary: 'List API keys (metadata only; session auth)',
+          operationId: 'listApiKeys',
+          security: [{ bearerJwt: [] }],
+          responses: { '200': { description: 'API key metadata list' } },
+        },
+        post: {
+          summary: 'Create API key (raw key shown once; session auth)',
+          operationId: 'createApiKey',
+          security: [{ bearerJwt: [] }],
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, scopes: { type: 'array', items: { type: 'string', enum: ['read', 'write'] } }, projectId: { type: ['string', 'null'] } } } } } },
+          responses: { '201': { description: 'Key metadata + raw key (once)' }, '404': { description: 'Project not found' } },
+        },
+      },
+      '/api/v1/api-keys/{id}': {
+        delete: {
+          summary: 'Revoke API key (session auth)',
+          operationId: 'revokeApiKey',
+          security: [{ bearerJwt: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Revoked key metadata' }, '404': { description: 'Not found or already revoked' } },
+        },
+      },
       '/api/v1/projects': {
         get: {
           summary: 'List projects',
           operationId: 'listProjects',
-          security: [{ devUser: [] }],
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
           responses: { '200': { description: 'List of projects' } },
         },
         post: {
           summary: 'Create project',
           operationId: 'createProject',
-          security: [{ devUser: [] }],
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
           requestBody: {
             required: true,
             content: {
@@ -61,8 +109,8 @@ router.get('/', (_req: Request, res: Response) => {
         post: {
           summary: 'Start a scan',
           operationId: 'createScan',
-          security: [{ devUser: [] }],
-          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
+          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }, { name: 'Idempotency-Key', in: 'header', required: false, schema: { type: 'string', maxLength: 128 }, description: 'Safe-retry key: same key + same body replays the original scan' }],
           requestBody: {
             content: {
               'application/json': {
@@ -158,14 +206,14 @@ router.get('/', (_req: Request, res: Response) => {
         get: {
           summary: 'List before/after comparisons for a project (summaries)',
           operationId: 'listComparisons',
-          security: [{ devUser: [] }],
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
           parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
           responses: { '200': { description: 'Comparison history, newest first' }, '404': { description: 'Project not found' } },
         },
         post: {
           summary: 'Compare two completed scans by finding fingerprint (Phase 7)',
           operationId: 'createComparison',
-          security: [{ devUser: [] }],
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
           parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
           requestBody: {
             required: true,
@@ -193,7 +241,7 @@ router.get('/', (_req: Request, res: Response) => {
         get: {
           summary: 'Get one comparison with grouped findings',
           operationId: 'getComparison',
-          security: [{ devUser: [] }],
+          security: [{ bearerJwt: [] }, { apiKey: [] }],
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
           responses: { '200': { description: 'Comparison detail' }, '404': { description: 'Not found' } },
         },
@@ -263,7 +311,8 @@ router.get('/', (_req: Request, res: Response) => {
     },
     components: {
       securitySchemes: {
-        devUser: { type: 'http', scheme: 'bearer', description: 'Phase 0: auto-resolved from DEV_USER_EMAIL' },
+        bearerJwt: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'Session token from POST /api/v1/auth/login' },
+        apiKey: { type: 'apiKey', in: 'header', name: 'X-API-Key', description: 'siq_live_... key with read/write scopes, optionally project-scoped (also accepted as Bearer)' },
       },
     },
   };

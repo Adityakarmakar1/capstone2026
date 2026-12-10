@@ -16,10 +16,7 @@ pnpm install
 # 2. Start infrastructure
 docker compose up mongo redis -d
 
-# 3. Seed dev user
-pnpm db:seed
-
-# 4. Start all services in watch mode
+# 3. Start all services in watch mode
 pnpm dev:api    # :4000 — REST API
 pnpm dev:worker # BullMQ consumer
 pnpm dev:web    # :5173 — React dashboard
@@ -42,7 +39,9 @@ cp .env.example .env
 | `MONGODB_URI` | `mongodb://localhost:27017/siteiq` | MongoDB connection string |
 | `REDIS_URL` | `redis://localhost:6379` | Redis for BullMQ |
 | `PORT` | `4000` | API port |
-| `DEV_USER_EMAIL` | `dev@siteiq.local` | Phase 0 dev user |
+| `SITEIQ_JWT_SECRET` | — | Session signing secret (`openssl rand -hex 32`); required in production |
+| `DEV_USER_EMAIL` | `dev@siteiq.local` | Pre-Phase-8 seeded user; first registration adopts its data |
+| `SITEIQ_DEV_AUTH` | — | `1` = local-only credential-free dev login; ignored in production |
 | `CORS_ORIGIN` | `http://localhost:5173` | Allowed frontend origin |
 | `SCAN_MAX_PAGES_DEFAULT` | `25` | Default page budget |
 | `SCAN_MAX_PAGES_HARD` | `100` | Hard page budget cap |
@@ -67,6 +66,11 @@ Full OpenAPI spec available at runtime: `GET /openapi.json`
 |---|---|---|
 | `/health` | GET | Health check (DB, queue, uptime) |
 | `/openapi.json` | GET | OpenAPI 3.1 spec |
+| `/api/v1/auth/register` | POST | Register (first account adopts dev-user data) |
+| `/api/v1/auth/login` | POST | Log in → JWT session token |
+| `/api/v1/auth/me` | GET | Current user |
+| `/api/v1/api-keys` | GET/POST | List / create API keys (session auth; raw key shown once) |
+| `/api/v1/api-keys/:id` | DELETE | Revoke API key |
 | `/api/v1/projects` | GET | List all projects |
 | `/api/v1/projects` | POST | Create project |
 | `/api/v1/projects/:id` | GET | Get project details |
@@ -81,8 +85,12 @@ Full OpenAPI spec available at runtime: `GET /openapi.json`
 ### Start a Scan (curl example)
 
 ```bash
+# With a write-scoped API key (create one in the dashboard → API Keys).
+# Idempotency-Key makes CI retries safe: same key + same body replays.
 curl -X POST http://localhost:4000/api/v1/projects/{projectId}/scans \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: siq_live_..." \
+  -H "Idempotency-Key: ci-$GITHUB_RUN_ID" \
   -d '{"config": {"maxPages": 10}}'
 ```
 
@@ -131,7 +139,7 @@ All analyzers in Phase 2+ re-run against stored observations — **no re-crawl r
 | 5 | E-commerce intelligence |
 | 6 | GitHub developer agent |
 | **7** ✅ | Validation + before/after comparison (fingerprint diff, verdict, warnings) |
-| 8 | REST API + API keys (API exists; keys pending) |
+| **8** ✅ | REST API + API keys (JWT auth, hashed scoped keys, idempotency) |
 | 9 | Browser extension / SDK |
 | 10 | CI/CD + production hardening |
 
@@ -150,3 +158,24 @@ OpenAI-compatible provider), restart the API, then use
 **Explain with AI** in a finding's detail drawer. Without a key the UI
 shows AI as not configured; there is no mock fallback. Explanations are
 cached per finding + evidence hash + model + prompt version.
+
+## Auth + API keys (Phase 8)
+
+Email/password accounts with scrypt-hashed passwords and HS256 JWT
+sessions (`SITEIQ_JWT_SECRET`; generate with `openssl rand -hex 32`).
+All `/api/v1` routes require auth except register/login; `/health` and
+`/openapi.json` stay public.
+
+**First-run migration:** data created under the old seeded dev user
+(`DEV_USER_EMAIL`) is adopted by the first registered account — same
+user id, so projects/scans keep their owner. Just register in the
+dashboard; no seed step needed anymore. `SITEIQ_DEV_AUTH=1` restores
+credential-free dev login for local work only (ignored in production).
+
+**API keys** (`siq_live_...`) are shown once, stored as SHA-256 hash +
+display prefix, carry `read`/`write` scopes (read keys cannot mutate),
+can be restricted to one project, track `lastUsedAt`, and can be
+revoked (revoked keys fail immediately). Send via `X-API-Key` header
+(or `Authorization: Bearer`). Keys cannot manage other keys — that
+needs a logged-in session. Scan creation accepts an `Idempotency-Key`
+header for safe retries.

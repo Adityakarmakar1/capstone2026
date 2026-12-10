@@ -4,7 +4,8 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import pinoHttp from 'pino-http';
 import logger from './logger.js';
-import { requireUser } from './middleware/auth.js';
+import { requireUser, enforceApiKeyScopes } from './middleware/auth.js';
+import authRouter, { accountRouter, apiKeysRouter } from './routes/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/validate.js';
 import healthRouter from './routes/health.js';
 import projectsRouter from './routes/projects.js';
@@ -54,13 +55,25 @@ export function createApp(): Express {
     message: { error: { code: 'RATE_LIMITED', message: 'Too many scans created, please wait.' } },
   });
 
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many auth attempts, please try again later.' } },
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
   // ─── Public Routes ───────────────────────────────────────
   app.use('/health', healthRouter);
   app.use('/openapi.json', openapiRouter);
+  app.use('/api/v1/auth', authLimiter, authRouter);
 
   // ─── Authenticated API Routes ────────────────────────────
   app.use('/api/v1', apiLimiter);
   app.use('/api/v1', requireUser);
+  app.use('/api/v1', enforceApiKeyScopes);
+  app.use('/api/v1/auth', accountRouter);
+  app.use('/api/v1/api-keys', apiKeysRouter);
   app.use('/api/v1/projects/:projectId/scans', scanLimiter, projectScansRouter);
   app.use('/api/v1/projects/:projectId/comparisons', projectComparisonsRouter);
   app.use('/api/v1/projects', projectsRouter);

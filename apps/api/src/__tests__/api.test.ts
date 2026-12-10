@@ -72,7 +72,17 @@ vi.mock('@siteiq/db', () => ({
   disconnectDB: vi.fn(),
   User: {
     findOne: vi.fn(() => ({ lean: vi.fn(async () => mockUser) })),
+    findById: vi.fn(() => ({ lean: vi.fn(async () => mockUser) })),
     create: vi.fn(async () => mockUser),
+    countDocuments: vi.fn(async () => 0),
+    findOneAndUpdate: vi.fn(() => ({ lean: vi.fn(async () => mockUser) })),
+  },
+  ApiKey: {
+    findOne: vi.fn(() => ({ lean: vi.fn(async () => null) })),
+    find: vi.fn(() => ({ sort: vi.fn(() => ({ lean: vi.fn(async () => []) })) })),
+    create: vi.fn(),
+    findOneAndUpdate: vi.fn(() => ({ lean: vi.fn(async () => null) })),
+    updateOne: vi.fn(async () => ({})),
   },
   Project: {
     find: vi.fn(() => ({
@@ -92,6 +102,7 @@ vi.mock('@siteiq/db', () => ({
     findById: vi.fn((id: unknown) => ({
       lean: vi.fn(async () => mockScans[String(id)] ?? null),
     })),
+    findOne: vi.fn(() => ({ lean: vi.fn(async () => null) })),
   },
   Page: {
     find: vi.fn(),
@@ -186,6 +197,7 @@ describe('SiteIQ API routes', () => {
   const app = createApp();
 
   beforeEach(() => {
+    process.env.SITEIQ_DEV_AUTH = '1'; // legacy suite exercises routes via explicit dev auth
     vi.clearAllMocks();
     storedAiRuns = [];
     delete process.env.SITEIQ_AI_API_KEY;

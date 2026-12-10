@@ -9,19 +9,54 @@ type FindingsResponse = ApiResponse<Finding[]> & {
   summary: FindingsSummary;
 };
 
+const TOKEN_KEY = 'siteiq_token';
+
+export const tokenStore = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+};
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const token = tokenStore.get();
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
     ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token && path.startsWith('/api/') ? { Authorization: `Bearer ${token}` } : {}),
+      ...options?.headers,
+    },
   });
-  const json = await res.json();
-  if (!res.ok) throw Object.assign(new Error(json.error?.message || 'API error'), { code: json.error?.code, status: res.status });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    // Session expired/invalid: drop the token and return to login.
+    if (res.status === 401 && !path.startsWith('/api/v1/auth/')) {
+      tokenStore.clear();
+      if (window.location.pathname !== '/login') window.location.assign('/login');
+    }
+    throw Object.assign(new Error(json.error?.message || 'API error'), { code: json.error?.code, status: res.status });
+  }
   return json;
 }
 
 // ─── API Client ──────────────────────────────────────────
 
 export const api = {
+  auth: {
+    register: (body: { email: string; password: string }) =>
+      request<ApiResponse<AuthSession>>('/api/v1/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+    login: (body: { email: string; password: string }) =>
+      request<ApiResponse<AuthSession>>('/api/v1/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+    me: () => request<ApiResponse<AuthUser>>('/api/v1/auth/me'),
+    logout: () => request<ApiResponse<{ loggedOut: boolean }>>('/api/v1/auth/logout', { method: 'POST' }),
+  },
+  apiKeys: {
+    list: () => request<ApiResponse<ApiKeyInfo[]>>('/api/v1/api-keys'),
+    create: (body: { name: string; scopes: ('read' | 'write')[]; projectId?: string | null }) =>
+      request<ApiResponse<ApiKeyInfo & { key: string }>>('/api/v1/api-keys', { method: 'POST', body: JSON.stringify(body) }),
+    revoke: (id: string) =>
+      request<ApiResponse<ApiKeyInfo>>(`/api/v1/api-keys/${id}`, { method: 'DELETE' }),
+  },
   projects: {
     list: () => request<ApiResponse<Project[]>>('/api/v1/projects'),
     get: (id: string) => request<ApiResponse<Project>>(`/api/v1/projects/${id}`),
@@ -390,4 +425,30 @@ export interface AiRun {
   errorMessage: string | null;
   cached: boolean;
   generatedAt: string | null;
+}
+
+// ─── Auth + API keys (Phase 8) ───────────────────────────
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  authMethod?: 'jwt' | 'api_key' | 'dev';
+  scopes?: string[] | null;
+}
+
+export interface AuthSession {
+  token: string;
+  user: AuthUser;
+  claimedDevData?: boolean;
+}
+
+export interface ApiKeyInfo {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: ('read' | 'write')[];
+  projectId: string | null;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string | null;
 }

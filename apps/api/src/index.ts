@@ -8,11 +8,13 @@ import { connectDB } from '@siteiq/db';
 import logger from './logger.js';
 import { initScanQueue } from './routes/scans.js';
 import { createApp } from './app.js';
+import { assertAuthConfig } from './auth/crypto.js';
 
 const app: Express = createApp();
 
 // ─── Bootstrap ───────────────────────────────────────────
 async function start() {
+  assertAuthConfig(); // fail fast if SITEIQ_JWT_SECRET missing in production
   const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/siteiq';
   const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
   const port = parseInt(process.env.PORT || '4000');
