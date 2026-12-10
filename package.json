@@ -2,25 +2,31 @@
   "name": "siteiq",
   "private": true,
   "version": "0.1.0",
-  "description": "SiteIQ — Scan. Understand. Fix. Validate.",
+  "description": "SiteIQ \u2014 Scan. Understand. Fix. Validate.",
   "scripts": {
     "dev": "pnpm --parallel --filter './apps/*' run dev",
     "dev:api": "pnpm --filter @siteiq/api run dev",
     "dev:worker": "pnpm --filter @siteiq/worker run dev",
     "dev:web": "pnpm --filter @siteiq/web run dev",
-    "build": "pnpm --filter './apps/*' run build",
-    "typecheck": "tsc --build --noEmit 2>&1 || tsc --build 2>&1",
+    "build": "tsc --build && pnpm --filter @siteiq/web run build",
+    "typecheck": "tsc --build && pnpm --filter @siteiq/web exec tsc --noEmit",
     "lint": "eslint . --ext .ts,.tsx",
     "format": "prettier --write .",
-    "test": "pnpm -r run test",
+    "test": "pnpm -r run test && node --test scripts/__tests__/quality-gate.test.mjs",
     "test:unit": "pnpm --filter @siteiq/shared --filter @siteiq/crawler run test",
     "test:integration": "pnpm --filter @siteiq/api run test",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down -v",
-    "db:seed": "pnpm --filter @siteiq/db run seed"
+    "db:seed": "pnpm --filter @siteiq/db run seed",
+    "quality-gate": "node scripts/quality-gate.mjs"
   },
   "engines": {
     "node": ">=20.0.0",
     "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@9.15.9",
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5.5.0"
   }
 }

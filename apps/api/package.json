@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "./src/index.ts",
+  "main": "./dist/index.js",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc",
+    "dev": "NODE_OPTIONS=--conditions=development tsx watch src/index.ts",
+    "build": "tsc --build",
     "start": "node dist/index.js",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -39,5 +39,8 @@
     "vitest": "^2.0.0",
     "supertest": "^7.0.0",
     "@types/supertest": "^6.0.2"
-  }
+  },
+  "files": [
+    "dist"
+  ]
 }

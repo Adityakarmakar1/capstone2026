@@ -203,12 +203,29 @@ describe('SiteIQ API routes', () => {
     delete process.env.SITEIQ_AI_API_KEY;
   });
 
-  it('GET /health returns ok when DB connected', async () => {
+  it('GET /health is degraded (503) when the queue was never initialized', async () => {
+    // Honest readiness: DB mock is connected, but no BullMQ queue exists in
+    // this test app, so scans could not run — health must not claim ok.
     const res = await request(app).get('/health');
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe('ok');
+    expect(res.status).toBe(503);
+    expect(res.body.status).toBe('degraded');
     expect(res.body.db).toBe('connected');
-    expect(res.body.queue).toBe('bullmq');
+    expect(res.body.queue).toBe('not_initialized');
+    expect(res.body.queueDriver).toBe('bullmq');
+  });
+
+  it('sets security headers and echoes a request id', async () => {
+    const res = await request(app).get('/health').set('x-request-id', 'test-req-123');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-request-id']).toBe('test-req-123');
+  });
+
+  it('rejects oversized JSON bodies with 413', async () => {
+    const res = await request(app)
+      .post('/api/v1/projects')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ name: 'x'.repeat(2 * 1024 * 1024) }));
+    expect(res.status).toBe(413);
   });
 
   it('GET /openapi.json returns OpenAPI 3.1 spec', async () => {

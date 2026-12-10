@@ -1,5 +1,7 @@
 # SiteIQ — Scan. Understand. Fix. Validate.
 
+[![CI](https://github.com/Adityakarmakar1/capstone2026/actions/workflows/ci.yml/badge.svg)](https://github.com/Adityakarmakar1/capstone2026/actions/workflows/ci.yml)
+
 A comprehensive website scanning and auditing platform that crawls sites, captures evidence, and analyzes for SEO, accessibility, performance, security, UX, content, and e-commerce issues (48 rules; e-commerce checks only run when commerce is detected).
 
 ## Quick Start
@@ -59,7 +61,10 @@ apps/worker (separate process)
 | `pnpm dev:api` | Start API only |
 | `pnpm dev:worker` | Start worker only |
 | `pnpm dev:web` | Start web dashboard only |
-| `pnpm test` | Run all tests |
+| `pnpm test` | Run all tests (golden tests need MongoDB + Chromium; see below) |
+| `pnpm typecheck` | Typecheck all packages + web |
+| `pnpm build` | Build packages, API, worker, and web |
+| `pnpm quality-gate` | Scan quality gate for CI (see DEVELOPMENT.md) |
 | `pnpm docker:up` | Start everything via Docker |
 
 ## Phase Status
@@ -74,4 +79,16 @@ apps/worker (separate process)
 - [ ] Phase 6 — GitHub developer agent (not built)
 - [x] Phase 8 — REST API + API keys (email/password JWT auth, hashed scoped revocable API keys, idempotent scan creation)
 - [ ] Phase 9 — Browser extension / SDK (not built)
-- [ ] Phase 10 — CI/CD + production hardening (not built)
+- [x] Phase 10 — CI/CD + production hardening (GitHub Actions CI: typecheck/tests/build, golden tests on real MongoDB+Chromium, Docker image builds; scan quality gate; hardened health/shutdown/errors. CD deploy pending a hosting decision — the app currently runs locally)
+
+## CI & quality gate
+
+Every push/PR to `main` runs GitHub Actions (`.github/workflows/ci.yml`):
+typecheck, unit/API tests, full build, golden fixture tests against real
+MongoDB + Chromium, and Docker image builds for api/worker/web.
+
+`scripts/quality-gate.mjs` gates a scan on deterministic thresholds
+(overall/category scores, critical/high counts) using an API key — see
+DEVELOPMENT.md. A manual workflow (`.github/workflows/quality-gate.yml`)
+runs it against a reachable SiteIQ instance using repository secrets.
+There is no CD deployment yet: hosting is parked and the app runs locally.

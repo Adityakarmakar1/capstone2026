@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm version comes from "packageManager" in package.json
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # Golden tests run in their own job with real MongoDB + Chromium;
+      # here they are excluded explicitly rather than silently passing.
+      - name: Unit + API tests
+        run: |
+          pnpm --filter @siteiq/shared run test
+          pnpm --filter @siteiq/crawler run test
+          pnpm --filter @siteiq/analyzers exec vitest run --exclude '**/golden.test.ts'
+          pnpm --filter @siteiq/api run test
+          node --test scripts/__tests__/quality-gate.test.mjs
+
+      - name: Build (packages, API, worker, web)
+        run: pnpm build
+
+  golden:
+    name: Golden fixture tests (MongoDB + Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_MONGODB_URI: mongodb://localhost:27017/siteiq_golden_test
+      # Fail loudly if MongoDB is unreachable instead of silently passing.
+      SITEIQ_REQUIRE_GOLDEN: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install Chromium for Playwright
+        run: pnpm --filter @siteiq/crawler exec playwright install --with-deps chromium
+
+      - name: Golden fixture tests
+        run: pnpm --filter @siteiq/analyzers exec vitest run src/__tests__/golden.test.ts
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            dockerfile: apps/api/Dockerfile
+          - name: worker
+            dockerfile: apps/worker/Dockerfile
+          - name: web
+            dockerfile: apps/web/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      # Build only — images are not pushed anywhere (no registry/hosting yet).
+      - name: Build ${{ matrix.name }} image
+        run: docker build -f ${{ matrix.dockerfile }} -t siteiq-${{ matrix.name }}:ci .

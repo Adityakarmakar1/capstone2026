@@ -208,7 +208,7 @@ const scanSchema = new Schema<IScan>(
         pagesFailed: { type: Number, default: 0 },
         pagesSkipped: { type: Number, default: 0 },
         terminatedBy: { type: String, default: null },
-        events: { type: [Schema.Types.Mixed], default: [] },
+        events: { type: [Schema.Types.Mixed] as unknown as IScanEvent[], default: [] },
       },
       default: () => ({
         pagesCrawled: 0,
@@ -452,7 +452,9 @@ const findingSchema = new Schema<IFinding>(
     description: { type: String, required: true },
     evidence: { type: Schema.Types.Mixed, default: {} },
     fix: { type: Schema.Types.Mixed, default: {} },
-    affectedPages: { type: [Schema.Types.Mixed], default: [] },
+    // Stored as free-form Mixed docs; cast because Mongoose's schema typing
+    // does not accept [Mixed] for a typed array field.
+    affectedPages: { type: [Schema.Types.Mixed] as unknown as IAffectedPageRef[], default: [] },
     affectedCount: { type: Number, default: 1 },
     analyzerVersion: { type: String, required: true },
     status: {
@@ -546,7 +548,9 @@ export const Comparison = mongoose.model<IComparison>('Comparison', comparisonSc
 // output }. Every explanation attempt is traced, including failures and
 // not-configured requests. Only schema-validated output is stored in
 // `output`; the API key is never stored or logged.
-export interface IAIRun extends Document {
+// Omit Document's `model()` method: this document has a `model` string field
+// (the LLM model name), which would otherwise clash with it.
+export interface IAIRun extends Omit<Document, 'model'> {
   findingId: mongoose.Types.ObjectId;
   scanId: mongoose.Types.ObjectId;
   projectId: mongoose.Types.ObjectId;

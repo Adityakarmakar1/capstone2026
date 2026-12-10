@@ -1,31 +1,38 @@
-# Use official Playwright image for the worker (bundles Chromium)
-FROM mcr.microsoft.com/playwright:v1.45.0-noble AS base
-RUN npm install -g pnpm
+# SiteIQ worker — official Playwright image bundles Chromium + system deps.
+# mcr.microsoft.com/playwright publishes arm64 variants (Oracle A1 is ARM).
+FROM mcr.microsoft.com/playwright:v1.64.1-noble AS build
+ENV CI=true
+# Pinned to match "packageManager" in the root package.json. Installed
+# via npm rather than corepack (not bundled in every Node image).
+RUN npm install -g pnpm@9.15.9
 WORKDIR /app
 
-# ── Dependencies ─────────────────────────────────────────
-FROM base AS deps
-COPY pnpm-workspace.yaml package.json ./
-COPY packages/shared/package.json ./packages/shared/
-COPY packages/db/package.json ./packages/db/
-COPY packages/crawler/package.json ./packages/crawler/
-COPY apps/worker/package.json ./apps/worker/
+# Dependencies layer: every workspace manifest must be present or
+# `pnpm install --frozen-lockfile` cannot resolve the workspace.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY apps/worker/package.json apps/worker/
+COPY packages/analyzers/package.json packages/analyzers/
+COPY packages/crawler/package.json packages/crawler/
+COPY packages/db/package.json packages/db/
+COPY packages/shared/package.json packages/shared/
+COPY siteiq-fixtures/package.json siteiq-fixtures/
 RUN pnpm install --frozen-lockfile
 
-# ── Build ─────────────────────────────────────────────────
-FROM deps AS build
 COPY . .
-RUN pnpm --filter @siteiq/shared run build || true
-RUN pnpm --filter @siteiq/db run build || true
-RUN pnpm --filter @siteiq/crawler run build || true
-RUN pnpm --filter @siteiq/worker run build || true
+# `tsc --build` builds the referenced workspace packages first (shared,
+# db, crawler, analyzers), then the worker. No `|| true`: a type error
+# must fail the image build, not ship a broken container.
+RUN pnpm --filter @siteiq/worker run build \
+ && pnpm --filter @siteiq/worker deploy --prod /prod/worker
 
-# ── Production (non-root user) ────────────────────────────
-FROM mcr.microsoft.com/playwright:v1.45.0-noble AS prod
-RUN npm install -g pnpm
-# Create non-root user
+FROM mcr.microsoft.com/playwright:v1.64.1-noble AS prod
+ENV NODE_ENV=production HOME=/tmp
 RUN groupadd -r siteiq && useradd -r -g siteiq -u 1001 siteiq
 WORKDIR /app
-COPY --from=build /app .
+COPY --from=build --chown=siteiq:siteiq /prod/worker ./
 USER siteiq
-CMD ["node", "apps/worker/dist/index.js"]
+# No HTTP port: the worker only consumes the BullMQ queue. Liveness is
+# visible via `docker compose logs worker` and scan progress in the UI.
+CMD ["node", "dist/index.js"]

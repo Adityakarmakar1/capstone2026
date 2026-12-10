@@ -123,8 +123,9 @@ export async function inspectTls(targetUrl: string): Promise<TlsObservation> {
       try {
         const cert = socket.getPeerCertificate(true);
         const identityError = isIpHost ? undefined : tls.checkServerIdentity(host, cert);
-        const subject = cert.subject?.CN ?? null;
-        const issuer = cert.issuer?.CN ?? cert.issuer?.O ?? null;
+        const firstOf = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] ?? null : v ?? null);
+        const subject = firstOf(cert.subject?.CN);
+        const issuer = firstOf(cert.issuer?.CN) ?? firstOf(cert.issuer?.O);
         finish({
           ...base,
           connected: true,

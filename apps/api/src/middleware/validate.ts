@@ -49,12 +49,23 @@ export function validateQuery(schema: ZodSchema) {
  * Generic error handler — must be registered last.
  */
 export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction) {
-  const status = (err as any).status || 500;
+  const status = (err as any).status || (err as any).statusCode || 500;
+  const isServerError = status >= 500;
+  if (isServerError) {
+    // Full detail stays server-side; clients get a generic envelope.
+    console.error(`[${(req as any).id ?? '-'}] ${req.method} ${req.path} -> ${status}:`, err);
+  }
   res.status(status).json({
     error: {
-      code: (err as any).code || 'INTERNAL_ERROR',
+      // Internal error codes/messages (DB, stack details) never leak in prod.
+      code: isServerError && process.env.NODE_ENV === 'production'
+        ? 'INTERNAL_ERROR'
+        : (err as any).code || 'INTERNAL_ERROR',
       message:
-        process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message,
+        isServerError && process.env.NODE_ENV === 'production'
+          ? 'Internal server error'
+          : err.message,
+      requestId: (req as any).id ?? null,
     },
   });
 }

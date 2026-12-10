@@ -8,7 +8,7 @@ export default function SettingsPage() {
     refetchInterval: 30_000,
   });
 
-  const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000';
+  const apiBase = import.meta.env.VITE_API_BASE_URL || '(same origin)';
 
   return (
     <div className="max-w-3xl mx-auto px-4 md:px-8 py-8 space-y-6 animate-fade-in">

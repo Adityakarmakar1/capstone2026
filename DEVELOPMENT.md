@@ -56,7 +56,21 @@ pnpm test:unit
 
 # All tests
 pnpm test
+
+# Typecheck / build everything (fresh clone safe)
+pnpm typecheck
+pnpm build
 ```
+
+Golden fixture tests (`packages/analyzers/src/__tests__/golden.test.ts`)
+crawl fixture sites with Playwright and store observations in MongoDB.
+Locally they skip silently when MongoDB is unreachable; in CI they run
+against real MongoDB + Chromium with `SITEIQ_REQUIRE_GOLDEN=1`, which
+makes a missing database fail the suite instead of passing silently.
+To run them locally: start MongoDB (`docker compose up -d mongo`),
+install the browser once
+(`pnpm --filter @siteiq/crawler exec playwright install chromium`), then
+`SITEIQ_REQUIRE_GOLDEN=1 pnpm --filter @siteiq/analyzers exec vitest run src/__tests__/golden.test.ts`.
 
 ## API Reference
 
@@ -141,7 +155,7 @@ All analyzers in Phase 2+ re-run against stored observations — **no re-crawl r
 | **7** ✅ | Validation + before/after comparison (fingerprint diff, verdict, warnings) |
 | **8** ✅ | REST API + API keys (JWT auth, hashed scoped keys, idempotency) |
 | 9 | Browser extension / SDK |
-| 10 | CI/CD + production hardening |
+| **10** ✅ | CI (GitHub Actions) + scan quality gate + hardening; CD deploy pending hosting decision |
 
 ## AI explanations (Phase 4)
 
@@ -192,3 +206,52 @@ non-commerce site gets zero e-commerce findings and no e-commerce score
 category. Read-only: checkout is observed, never submitted. Fixtures:
 `startEcommerceIssues`, `startEcommerceClean`, `startNonCommerceBlog` in
 `siteiq-fixtures`.
+
+## CI (Phase 10)
+
+`.github/workflows/ci.yml` runs on push/PR to `main` with three jobs:
+
+- **verify** — frozen install, `pnpm typecheck`, unit/API/gate tests
+  (golden tests excluded explicitly), `pnpm build`.
+- **golden** — MongoDB + Redis services, Playwright Chromium, golden
+  fixture tests with `SITEIQ_REQUIRE_GOLDEN=1` (fail-loud, no silent pass).
+- **docker** — builds the api/worker/web images (build only, no push).
+
+Node 22, pnpm pinned via `packageManager` in `package.json`
+(`corepack enable` locally gives you the same version).
+
+## Scan quality gate (Phase 10)
+
+Deterministic PASS/WARN/FAIL from stored scores — never AI text.
+Exit codes: `0` pass/warn, `1` fail, `2` operational error.
+
+```bash
+# Trigger a scan and gate it (write-scoped API key from the dashboard)
+SITEIQ_API_KEY=siq_live_... SITEIQ_PROJECT_ID=<projectId> \
+  pnpm quality-gate --min-overall 80 --max-critical 0 --max-high 5 \
+  --category security=90
+
+# Or gate an existing scan (read-scoped key is enough)
+SITEIQ_API_KEY=siq_live_... pnpm quality-gate --scan <scanId> --config gate.json
+```
+
+`gate.json`: `{ "fail": { "minOverall": 80, "maxCritical": 0,
+"categoryMinimums": { "security": 90 } }, "warn": { "minOverall": 90 } }`.
+Categories that were not scored (e.g. e-commerce on a non-commerce site)
+are skipped, not failed. Scan creation sends an `Idempotency-Key`
+(derived from the GitHub run in Actions), so CI retries never duplicate
+scans. `.github/workflows/quality-gate.yml` is a manual workflow that
+runs the gate against a reachable instance using the
+`SITEIQ_API_BASE_URL` / `SITEIQ_API_KEY` / `SITEIQ_PROJECT_ID` secrets.
+It does not deploy anything — CD waits on a hosting decision.
+
+## Hardening notes (Phase 10)
+
+- `/health` is readiness: real MongoDB + Redis (BullMQ) checks, `503`
+  unless both are connected.
+- API/worker shut down gracefully on SIGTERM/SIGINT (drain, close
+  queues, disconnect DB, hard-exit timeout).
+- Helmet headers, 1 MB body limit, request IDs (`x-request-id`),
+  production 5xx responses never leak internals.
+- Dockerfiles fail on type errors (no `|| true`), run non-root, and the
+  worker image tag matches the lockfile Playwright version.

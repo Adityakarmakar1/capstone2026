@@ -4,9 +4,9 @@ import { fileURLToPath } from 'url';
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../.env') });
 dotenv.config();
 import { type Express } from 'express';
-import { connectDB } from '@siteiq/db';
+import { connectDB, disconnectDB } from '@siteiq/db';
 import logger from './logger.js';
-import { initScanQueue } from './routes/scans.js';
+import { initScanQueue, closeScanQueues } from './routes/scans.js';
 import { createApp } from './app.js';
 import { assertAuthConfig } from './auth/crypto.js';
 
@@ -30,15 +30,25 @@ async function start() {
     logger.warn({ err }, 'Failed to init scan queue — worker integration unavailable');
   }
 
-  app.listen(port, () => {
+  const server = app.listen(port, () => {
     logger.info({ port, env: process.env.NODE_ENV }, `SiteIQ API listening on :${port}`);
     logger.info(`API docs: http://localhost:${port}/openapi.json`);
     logger.info(`Health:   http://localhost:${port}/health`);
   });
 
-  // Graceful shutdown
+  // Graceful shutdown: stop accepting requests, drain in-flight ones,
+  // close queues + DB. Hard-exit after 10s so deploys never hang.
+  let shuttingDown = false;
   const shutdown = async (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     logger.info({ signal }, 'Shutting down API...');
+    const force = setTimeout(() => process.exit(1), 10_000);
+    force.unref();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await closeScanQueues();
+    await disconnectDB();
+    logger.info('API shutdown complete');
     process.exit(0);
   };
 

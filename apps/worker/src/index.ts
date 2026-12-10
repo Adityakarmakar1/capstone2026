@@ -5,7 +5,7 @@ dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)),
 dotenv.config();
 import { Worker, Queue, type Job } from 'bullmq';
 import pino from 'pino';
-import { connectDB, Scan, Project } from '@siteiq/db';
+import { connectDB, disconnectDB, Scan, Project } from '@siteiq/db';
 import { AnalysisStatus, ScanStatus } from '@siteiq/shared';
 import { crawlSite } from '@siteiq/crawler';
 import { analyzeScan } from '@siteiq/analyzers';
@@ -197,8 +197,13 @@ async function start() {
 
   logger.info({ crawlConcurrency: 2, analyzeConcurrency: 4 }, '🚀 SiteIQ Worker started');
 
+  let shuttingDown = false;
   const shutdown = async (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     logger.info({ signal }, 'Worker shutting down...');
+    const force = setTimeout(() => process.exit(1), 30_000);
+    force.unref();
 
     for (const [jobId, controller] of activeAbortControllers) {
       logger.info({ jobId }, 'Aborting active scan');
@@ -206,6 +211,7 @@ async function start() {
     }
 
     await Promise.all([crawlWorker.close(), analyzeWorker.close(), analyzeQueue?.close()]);
+    await disconnectDB();
     logger.info('Worker drained and closed');
     process.exit(0);
   };

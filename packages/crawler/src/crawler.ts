@@ -54,7 +54,7 @@ interface CrawlContext {
   robots: RobotsHandle | null;
   flushAtomic: (
     inc: Partial<Record<'pagesCrawled' | 'pagesQueued' | 'pagesFailed' | 'pagesSkipped', number>>,
-    newEvents: Array<{ type: string; message: string; timestamp: string; data?: Record<string, unknown> }>,
+    newEvents?: Array<{ type: string; message: string; timestamp: string; data?: Record<string, unknown> }>,
     terminatedBy?: string | null
   ) => Promise<void>;
 }

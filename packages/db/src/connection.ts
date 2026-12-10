@@ -17,8 +17,10 @@ export async function connectDB(uri: string): Promise<void> {
     isConnected = true;
     console.log('✅ Connected to MongoDB');
   } catch (error) {
-    console.error('❌ MongoDB connection error:', error);
-    process.exit(1);
+    // Throw, don't process.exit: callers (API/worker bootstrap, tests)
+    // decide how to handle a failed connection.
+    isConnected = false;
+    throw error;
   }
 }
 
@@ -33,7 +35,7 @@ export function isDBConnected(): boolean {
  * Disconnect from MongoDB.
  */
 export async function disconnectDB(): Promise<void> {
-  if (!isConnected) return;
+  if (!isConnected && mongoose.connection.readyState === 0) return;
   await mongoose.disconnect();
   isConnected = false;
   console.log('📦 Disconnected from MongoDB');

@@ -4,14 +4,17 @@
     "composite": true,
     "rootDir": "./src",
     "outDir": "./dist",
-    "declarationDir": "./dist",
-    "paths": {
-      "@siteiq/shared": ["../../packages/shared/src/index.ts"]
-    }
+    "declarationDir": "./dist"
   },
-  "include": ["src"],
-  "exclude": ["src/seed.ts"],
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/seed.ts"
+  ],
   "references": [
-    { "path": "../../packages/shared" }
+    {
+      "path": "../../packages/shared"
+    }
   ]
 }

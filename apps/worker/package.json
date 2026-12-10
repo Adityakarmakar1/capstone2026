@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc",
+    "dev": "NODE_OPTIONS=--conditions=development tsx watch src/index.ts",
+    "build": "tsc --build",
     "start": "node dist/index.js"
   },
   "dependencies": {
@@ -23,5 +23,9 @@
   "devDependencies": {
     "tsx": "^4.16.0",
     "typescript": "^5.5.0"
-  }
+  },
+  "main": "./dist/index.js",
+  "files": [
+    "dist"
+  ]
 }

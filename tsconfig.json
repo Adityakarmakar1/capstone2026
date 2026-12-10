@@ -4,6 +4,7 @@
     { "path": "packages/shared" },
     { "path": "packages/db" },
     { "path": "packages/crawler" },
+    { "path": "packages/analyzers" },
     { "path": "apps/api" },
     { "path": "apps/worker" }
   ]

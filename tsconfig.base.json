@@ -13,13 +13,11 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "outDir": "./dist",
-    "paths": {
-      "@siteiq/shared": ["../../packages/shared/src/index.ts"],
-      "@siteiq/db": ["../../packages/db/src/index.ts"],
-      "@siteiq/crawler": ["../../packages/crawler/src/index.ts"],
-      "@siteiq/analyzers": ["../../packages/analyzers/src/index.ts"]
-    }
+    "outDir": "./dist"
   },
-  "exclude": ["node_modules", "dist", "coverage"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "coverage"
+  ]
 }

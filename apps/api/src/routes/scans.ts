@@ -57,6 +57,34 @@ export function initScanQueue(redisUrl: string) {
   });
 }
 
+export type QueueHealth = 'connected' | 'disconnected' | 'not_initialized';
+
+/** Honest Redis check for /health: actually PINGs via the BullMQ client. */
+export async function checkQueueHealth(timeoutMs = 2000): Promise<QueueHealth> {
+  if (!scanQueue) return 'not_initialized';
+  try {
+    const pong = await Promise.race([
+      (async () => {
+        const client: any = await scanQueue!.client;
+        return client.ping();
+      })(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('redis ping timeout')), timeoutMs)
+      ),
+    ]);
+    return pong === 'PONG' ? 'connected' : 'disconnected';
+  } catch {
+    return 'disconnected';
+  }
+}
+
+export async function closeScanQueues(): Promise<void> {
+  const queues = [scanQueue, analyzeQueue].filter(Boolean) as Queue[];
+  scanQueue = null;
+  analyzeQueue = null;
+  await Promise.allSettled(queues.map((q) => q.close()));
+}
+
 // ─── GET /api/v1/projects/:projectId/scans ───────────────
 
 projectScansRouter.get('/', async (req: Request, res: Response) => {

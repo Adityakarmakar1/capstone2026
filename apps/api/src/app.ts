@@ -4,6 +4,7 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import pinoHttp from 'pino-http';
 import logger from './logger.js';
+import { randomUUID } from 'node:crypto';
 import { requireUser, enforceApiKeyScopes } from './middleware/auth.js';
 import authRouter, { accountRouter, apiKeysRouter } from './routes/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/validate.js';
@@ -24,10 +25,21 @@ export function createApp(): Express {
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
+  // Request IDs: honour a sane inbound X-Request-Id, else mint one.
+  // Echoed on every response and attached to request logs.
+  app.use((req, res, next) => {
+    const inbound = req.header('x-request-id');
+    const id = inbound && /^[A-Za-z0-9._-]{1,128}$/.test(inbound) ? inbound : randomUUID();
+    (req as any).id = id;
+    res.setHeader('x-request-id', id);
+    next();
+  });
+
   // ─── Request logging ─────────────────────────────────────
   if (process.env.NODE_ENV !== 'test') {
     app.use(pinoHttp({
       logger,
+      genReqId: (req) => (req as any).id,
       customSuccessMessage: (req, res) => `${req.method} ${req.url} → ${res.statusCode}`,
       customErrorMessage: (req, res, err) => `${req.method} ${req.url} → ${res.statusCode} — ${err.message}`,
       autoLogging: { ignore: (req) => req.url === '/health' },

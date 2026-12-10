@@ -1,0 +1,69 @@
+name: Scan quality gate
+
+# Manual gate against a reachable SiteIQ instance (hosted or tunnelled).
+# This does NOT deploy anything — hosting is parked; CD comes later.
+# Required repository secrets:
+#   SITEIQ_API_BASE_URL  e.g. https://siteiq.example.com
+#   SITEIQ_API_KEY       write-scoped API key (dashboard -> API Keys)
+#   SITEIQ_PROJECT_ID    project to scan
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Override target URL (blank = project root URL)'
+        required: false
+        type: string
+      min_overall:
+        description: 'Fail below this overall score'
+        required: false
+        default: '80'
+        type: string
+      max_critical:
+        description: 'Fail above this many critical findings'
+        required: false
+        default: '0'
+        type: string
+      max_high:
+        description: 'Fail above this many high findings'
+        required: false
+        default: '5'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: SiteIQ quality gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # No dependency install needed: the gate is a dependency-free script.
+      - name: Run quality gate
+        env:
+          SITEIQ_API_BASE_URL: ${{ secrets.SITEIQ_API_BASE_URL }}
+          SITEIQ_API_KEY: ${{ secrets.SITEIQ_API_KEY }}
+          SITEIQ_PROJECT_ID: ${{ secrets.SITEIQ_PROJECT_ID }}
+          TARGET_URL: ${{ inputs.target_url }}
+          MIN_OVERALL: ${{ inputs.min_overall }}
+          MAX_CRITICAL: ${{ inputs.max_critical }}
+          MAX_HIGH: ${{ inputs.max_high }}
+        run: |
+          args=(--min-overall "$MIN_OVERALL" --max-critical "$MAX_CRITICAL" --max-high "$MAX_HIGH")
+          if [ -n "$TARGET_URL" ]; then args+=(--target-url "$TARGET_URL"); fi
+          set +e
+          node scripts/quality-gate.mjs "${args[@]}" 2>&1 | tee gate-output.txt
+          gate_exit=${PIPESTATUS[0]}
+          {
+            echo '## SiteIQ quality gate'
+            echo '```'
+            cat gate-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$gate_exit"

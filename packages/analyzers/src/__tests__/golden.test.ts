@@ -18,7 +18,14 @@ import { ScanStatus } from '@siteiq/shared';
 import { analyzeScan } from '../index.js';
 
 const TEST_MONGO_URI = process.env.TEST_MONGODB_URI || 'mongodb://localhost:27017/siteiq_golden_test';
-const CHROME_PATH = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+// Only fall back to a system Chrome on Windows; elsewhere Playwright's
+// bundled Chromium (installed via `playwright install chromium`) is used.
+const CHROME_PATH =
+  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
+  (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+// CI sets SITEIQ_REQUIRE_GOLDEN=1: missing MongoDB must fail the suite
+// loudly instead of silently passing every golden test.
+const REQUIRE_GOLDEN = process.env.SITEIQ_REQUIRE_GOLDEN === '1';
 
 type FixtureStarter = () => Promise<FixtureServer>;
 
@@ -40,7 +47,7 @@ describe('Golden Fixture Tests — crawl + zero-recrawl analysis', () => {
   const createdProjectIds: mongoose.Types.ObjectId[] = [];
 
   beforeAll(async () => {
-    if (!process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
+    if (CHROME_PATH && !process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
       process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = CHROME_PATH;
     }
 
@@ -53,8 +60,13 @@ describe('Golden Fixture Tests — crawl + zero-recrawl analysis', () => {
         { upsert: true, new: true }
       );
       userId = user._id as mongoose.Types.ObjectId;
-    } catch {
+    } catch (err) {
       dbReady = false;
+      if (REQUIRE_GOLDEN) {
+        throw new Error(
+          `SITEIQ_REQUIRE_GOLDEN=1 but MongoDB is unreachable at ${TEST_MONGO_URI}: ${err instanceof Error ? err.message : err}`
+        );
+      }
     }
   });
 
