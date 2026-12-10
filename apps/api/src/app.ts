@@ -12,6 +12,7 @@ import scansRouter, { projectScansRouter } from './routes/scans.js';
 import findingsRouter, { rulesRouter } from './routes/findings.js';
 import comparisonsRouter, { projectComparisonsRouter } from './routes/comparisons.js';
 import openapiRouter from './routes/openapi.js';
+import aiRouter, { findingAiRouter, scanAiRouter } from './routes/ai.js';
 
 export function createApp(): Express {
   const app: Express = express();
@@ -41,6 +42,12 @@ export function createApp(): Express {
     legacyHeaders: false,
   });
 
+  const aiLimiter = rateLimit({
+    windowMs: 60 * 1000, // 1 minute — LLM calls cost quota
+    max: 20,
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many AI explanation requests, please wait.' } },
+  });
+
   const scanLimiter = rateLimit({
     windowMs: 60 * 1000, // 1 minute
     max: 10,
@@ -59,6 +66,9 @@ export function createApp(): Express {
   app.use('/api/v1/projects', projectsRouter);
   app.use('/api/v1/scans', scansRouter);
   app.use('/api/v1/comparisons', comparisonsRouter);
+  app.use('/api/v1/ai', aiRouter);
+  app.use('/api/v1/findings', aiLimiter, findingAiRouter);
+  app.use('/api/v1/scans', scanAiRouter);
   app.use('/api/v1/findings', findingsRouter);
   app.use('/api/v1/rules', rulesRouter);
 

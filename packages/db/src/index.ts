@@ -7,6 +7,7 @@ export {
   PageObservation,
   Finding,
   Comparison,
+  AIRun,
   type IUser,
   type IProject,
   type IScan,
@@ -22,4 +23,5 @@ export {
   type IFindingFix,
   type IAffectedPageRef,
   type IComparison,
+  type IAIRun,
 } from './models.js';

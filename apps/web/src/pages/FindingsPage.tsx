@@ -34,6 +34,87 @@ const CATEGORY_BADGE: Record<string, string> = {
   ecommerce:     'bg-brand-orange/10 text-brand-orange',
 };
 
+
+function AiExplainSection({ findingId }: { findingId: string }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const { data, isLoading } = useQuery({
+    queryKey: ['finding-explanation', findingId],
+    queryFn: () => api.ai.explanation(findingId),
+  });
+  const { mutate: explain, isPending, error } = useMutation({
+    mutationFn: (forceRefresh: boolean) => api.ai.explain(findingId, forceRefresh),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['finding-explanation', findingId] }),
+    onError: (err: any) => toast(err.message || 'AI explanation failed', 'error'),
+  });
+
+  const run = data?.data;
+  const ai = data?.ai;
+
+  return (
+    <div className="rounded-xl border border-border p-4 space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+          AI Explanation
+        </h3>
+        {ai?.configured && (
+          <button
+            className="btn-secondary !py-1.5 !px-3 text-xs"
+            disabled={isPending}
+            onClick={() => explain(!!run)}
+          >
+            {isPending ? 'Explaining…' : run ? 'Regenerate' : 'Explain with AI'}
+          </button>
+        )}
+      </div>
+
+      {isLoading ? (
+        <p className="text-xs text-text-muted">Checking AI status…</p>
+      ) : ai && !ai.configured ? (
+        <p className="text-sm text-text-secondary">
+          AI explanations are <strong>not configured</strong> yet. Create a separate free Groq
+          API key for SiteIQ, set <code className="font-mono text-xs">SITEIQ_AI_API_KEY</code> in
+          the API <code className="font-mono text-xs">.env</code>, and restart the API.
+        </p>
+      ) : run?.explanation ? (
+        <div className="space-y-3 text-sm text-text-primary">
+          <p>{run.explanation.summary}</p>
+          <div>
+            <h4 className="text-xs font-semibold text-text-muted uppercase tracking-wide">Why it matters</h4>
+            <p className="text-text-secondary">{run.explanation.whyItMatters}</p>
+          </div>
+          <div>
+            <h4 className="text-xs font-semibold text-text-muted uppercase tracking-wide">How to fix</h4>
+            <ol className="list-decimal ml-5 space-y-1 text-text-secondary">
+              {run.explanation.howToFix.map((step, i) => <li key={i}>{step}</li>)}
+            </ol>
+          </div>
+          {run.explanation.caveats.length > 0 && (
+            <div>
+              <h4 className="text-xs font-semibold text-text-muted uppercase tracking-wide">Caveats</h4>
+              <ul className="list-disc ml-5 space-y-1 text-text-secondary">
+                {run.explanation.caveats.map((c, i) => <li key={i}>{c}</li>)}
+              </ul>
+            </div>
+          )}
+          <p className="text-[11px] text-text-muted">
+            AI-generated from stored evidence ({run.explanation.evidenceRefs.join(', ')}) by{' '}
+            {run.provider} · {run.model}
+            {run.generatedAt ? ` · ${new Date(run.generatedAt).toLocaleString()}` : ''}
+            {run.cached ? ' · cached' : ''}. Rules establish the facts; AI only explains them.
+          </p>
+        </div>
+      ) : (
+        <p className="text-sm text-text-secondary">
+          {error
+            ? 'The last AI request failed — see the error message and try again.'
+            : 'No AI explanation yet. Generate one from this finding’s stored evidence.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function FindingsPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -362,6 +443,8 @@ export default function FindingsPage() {
                 </pre>
               )}
             </div>
+
+            <AiExplainSection findingId={selected.id} />
 
             {/* Affected Pages */}
             <div className="space-y-2">

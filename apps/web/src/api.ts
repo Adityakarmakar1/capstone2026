@@ -78,6 +78,16 @@ export const api = {
       request<ApiResponse<Comparison[]>>(`/api/v1/projects/${projectId}/comparisons`),
     get: (id: string) => request<ApiResponse<Comparison>>(`/api/v1/comparisons/${id}`),
   },
+  ai: {
+    status: () => request<ApiResponse<AiStatus>>('/api/v1/ai/status'),
+    explain: (findingId: string, forceRefresh = false) =>
+      request<ApiResponse<AiRun>>(`/api/v1/findings/${findingId}/explain`, {
+        method: 'POST',
+        body: JSON.stringify({ forceRefresh }),
+      }),
+    explanation: (findingId: string) =>
+      request<{ data: AiRun | null; ai: AiStatus }>(`/api/v1/findings/${findingId}/explanation`),
+  },
   rules: {
     list: () => request<ApiResponse<RuleMetadata[]>>('/api/v1/rules'),
   },
@@ -350,4 +360,34 @@ export interface Comparison {
   };
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AiStatus {
+  configured: boolean;
+  provider: string;
+  model: string;
+  promptVersion: string;
+  requiredEnv: string[];
+  optionalEnv: string[];
+}
+
+export interface AiExplanation {
+  summary: string;
+  whyItMatters: string;
+  howToFix: string[];
+  evidenceRefs: string[];
+  caveats: string[];
+}
+
+export interface AiRun {
+  id: string;
+  findingId: string;
+  provider: string;
+  model: string;
+  promptVersion: string;
+  status: 'success' | 'failed' | 'not_configured';
+  explanation: AiExplanation | null;
+  errorMessage: string | null;
+  cached: boolean;
+  generatedAt: string | null;
 }

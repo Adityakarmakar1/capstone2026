@@ -127,10 +127,26 @@ All analyzers in Phase 2+ re-run against stored observations — **no re-crawl r
 | **1** ✅ | Crawler: Playwright, SSRF, URL dedup, extractors |
 | **2** ✅ | Core analysis: SEO, UX, accessibility, content, performance rules; optional PageSpeed/CrUX |
 | **3** ✅ | Cybersecurity: TLS, transport, headers, cookies, OWASP mapping, scope report |
-| 4 | AI intelligence (evidence-only explanations) |
+| **4** ✅ | AI intelligence (evidence-only explanations, AIRun traces; needs own `SITEIQ_AI_API_KEY`) |
 | 5 | E-commerce intelligence |
 | 6 | GitHub developer agent |
 | **7** ✅ | Validation + before/after comparison (fingerprint diff, verdict, warnings) |
 | 8 | REST API + API keys (API exists; keys pending) |
 | 9 | Browser extension / SDK |
 | 10 | CI/CD + production hardening |
+
+## AI explanations (Phase 4)
+
+Finding explanations are evidence-only: rules establish facts, the LLM
+only explains stored evidence, and output is stored only after strict
+JSON-schema validation (see `apps/api/src/ai/explain.ts`). Every attempt
+is traced in the `AIRun` collection (model, prompt version, input hash,
+output, usage, latency — never the key).
+
+Setup: create a separate free Groq key for SiteIQ at
+[console.groq.com](https://console.groq.com), set `SITEIQ_AI_API_KEY`
+in `.env` (optionally `SITEIQ_AI_MODEL` / `SITEIQ_AI_BASE_URL` for any
+OpenAI-compatible provider), restart the API, then use
+**Explain with AI** in a finding's detail drawer. Without a key the UI
+shows AI as not configured; there is no mock fallback. Explanations are
+cached per finding + evidence hash + model + prompt version.

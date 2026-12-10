@@ -523,3 +523,60 @@ const comparisonSchema = new Schema<IComparison>(
 comparisonSchema.index({ projectId: 1, createdAt: -1 });
 
 export const Comparison = mongoose.model<IComparison>('Comparison', comparisonSchema);
+
+// ─── AIRun (Blueprint Phase 4) ───────────────────────────
+// Blueprint entity: AIRun { findingId, model, promptVersion, inputHash,
+// output }. Every explanation attempt is traced, including failures and
+// not-configured requests. Only schema-validated output is stored in
+// `output`; the API key is never stored or logged.
+export interface IAIRun extends Document {
+  findingId: mongoose.Types.ObjectId;
+  scanId: mongoose.Types.ObjectId;
+  projectId: mongoose.Types.ObjectId;
+  provider: string;
+  model: string;
+  promptVersion: string;
+  inputHash: string;
+  evidenceRefs: string[];
+  status: string; // success | failed | not_configured
+  output: Record<string, unknown> | null;
+  usage: {
+    promptTokens: number | null;
+    completionTokens: number | null;
+    totalTokens: number | null;
+  } | null;
+  latencyMs: number | null;
+  errorMessage: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const aiRunSchema = new Schema<IAIRun>(
+  {
+    findingId: { type: Schema.Types.ObjectId, ref: 'Finding', required: true, index: true },
+    scanId: { type: Schema.Types.ObjectId, ref: 'Scan', required: true, index: true },
+    projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
+    provider: { type: String, required: true },
+    model: { type: String, required: true },
+    promptVersion: { type: String, required: true },
+    inputHash: { type: String, required: true, index: true },
+    evidenceRefs: { type: [String], default: [] },
+    status: {
+      type: String,
+      enum: ['success', 'failed', 'not_configured'],
+      required: true,
+      index: true,
+    },
+    output: { type: Schema.Types.Mixed, default: null },
+    usage: { type: Schema.Types.Mixed, default: null },
+    latencyMs: { type: Number, default: null },
+    errorMessage: { type: String, default: null },
+  },
+  { timestamps: true }
+);
+
+// Cache lookup: same finding + evidence + model + prompt version
+aiRunSchema.index({ findingId: 1, inputHash: 1, model: 1, promptVersion: 1, status: 1 });
+aiRunSchema.index({ scanId: 1, createdAt: -1 });
+
+export const AIRun = mongoose.model<IAIRun>('AIRun', aiRunSchema);

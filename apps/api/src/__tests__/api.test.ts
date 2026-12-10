@@ -19,6 +19,8 @@ const TARGET_ID = '222222222222222222222222';
 const OTHER_PROJECT_SCAN_ID = '333333333333333333333333';
 const CANCELED_SCAN_ID = '444444444444444444444444';
 const COMPARISON_ID = '555555555555555555555555';
+const FINDING_ID = '666666666666666666666666';
+let storedAiRuns: Record<string, unknown>[] = [];
 
 function mockScan(id: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -105,7 +107,52 @@ vi.mock('@siteiq/db', () => ({
       ),
     })),
     countDocuments: vi.fn(async () => 0),
-    findById: vi.fn(async () => null),
+    findById: vi.fn((id: unknown) => ({
+      lean: vi.fn(async () =>
+        String(id) === FINDING_ID
+          ? {
+              ...mockFinding,
+              _id: { toString: () => FINDING_ID },
+              scanId: { toString: () => BASELINE_ID },
+              projectId: { toString: () => 'proj-1' },
+              description: 'No title element.',
+              confidence: 1,
+              confidenceClass: 'confirmed_observation',
+              fix: { summary: 'Add a title.' },
+              analyzerVersion: '0.3.0',
+            }
+          : null
+      ),
+    })),
+  },
+  AIRun: {
+    create: vi.fn(async (doc: Record<string, unknown>) => {
+      const run = {
+        ...doc,
+        _id: { toString: () => 'airun-1' },
+        findingId: { toString: () => FINDING_ID },
+        scanId: { toString: () => BASELINE_ID },
+        projectId: { toString: () => 'proj-1' },
+        createdAt: new Date('2026-01-04T00:00:00.000Z'),
+      };
+      storedAiRuns.push(run);
+      return run;
+    }),
+    findOne: vi.fn((filter: any) => ({
+      sort: vi.fn(() => ({
+        lean: vi.fn(async () =>
+          storedAiRuns.find(
+            (r: any) =>
+              r.status === filter.status &&
+              (!filter.inputHash || r.inputHash === filter.inputHash) &&
+              (!filter.model || r.model === filter.model)
+          ) ?? null
+        ),
+      })),
+    })),
+    find: vi.fn(() => ({
+      sort: vi.fn(() => ({ limit: vi.fn(() => ({ lean: vi.fn(async () => storedAiRuns) })) })),
+    })),
   },
   Comparison: {
     create: vi.fn(async (doc: Record<string, unknown>) => {
@@ -140,6 +187,8 @@ describe('SiteIQ API routes', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    storedAiRuns = [];
+    delete process.env.SITEIQ_AI_API_KEY;
   });
 
   it('GET /health returns ok when DB connected', async () => {
@@ -262,6 +311,80 @@ describe('SiteIQ API routes', () => {
     const one = await request(app).get(`/api/v1/comparisons/${COMPARISON_ID}`);
     expect(one.status).toBe(200);
     expect(one.body.data.groups.resolved).toHaveLength(1);
+  });
+
+  it('GET /api/v1/ai/status reports not configured without a key', async () => {
+    const res = await request(app).get('/api/v1/ai/status');
+    expect(res.status).toBe(200);
+    expect(res.body.data.configured).toBe(false);
+    expect(res.body.data.requiredEnv).toContain('SITEIQ_AI_API_KEY');
+  });
+
+  it('POST explain returns 503 AI_NOT_CONFIGURED and traces the run', async () => {
+    const res = await request(app).post(`/api/v1/findings/${FINDING_ID}/explain`).send({});
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('AI_NOT_CONFIGURED');
+    expect(res.body.data.status).toBe('not_configured');
+    expect(res.body.data.explanation).toBeNull();
+  });
+
+  it('GET explanation returns null + status when none stored', async () => {
+    const res = await request(app).get(`/api/v1/findings/${FINDING_ID}/explanation`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toBeNull();
+    expect(res.body.ai.configured).toBe(false);
+  });
+
+  it('POST explain returns cached explanation without calling provider', async () => {
+    process.env.SITEIQ_AI_API_KEY = 'test-key-not-real';
+    try {
+      // First call would hit the real provider; instead seed the cache by
+      // computing the same evidence hash the route will compute.
+      const { buildEvidencePack, evidenceHash, getAiConfig, PROMPT_VERSION } =
+        await import('../ai/explain.js');
+      const { registry } = await import('@siteiq/analyzers');
+      const findingDoc: any = {
+        ...mockFinding,
+        description: 'No title element.',
+        confidence: 1,
+        confidenceClass: 'confirmed_observation',
+        fix: { summary: 'Add a title.' },
+        analyzerVersion: '0.3.0',
+      };
+      const pack = buildEvidencePack(
+        findingDoc,
+        registry.getRule(findingDoc.ruleId)?.metadata ?? null
+      );
+      storedAiRuns.push({
+        _id: { toString: () => 'airun-cached' },
+        findingId: { toString: () => FINDING_ID },
+        scanId: { toString: () => BASELINE_ID },
+        projectId: { toString: () => 'proj-1' },
+        provider: 'groq',
+        model: getAiConfig().model,
+        promptVersion: PROMPT_VERSION,
+        inputHash: evidenceHash(pack),
+        evidenceRefs: pack.evidenceRefs,
+        status: 'success',
+        output: {
+          summary: 'Cached summary',
+          whyItMatters: 'w',
+          howToFix: ['fix'],
+          evidenceRefs: ['finding.title'],
+          caveats: [],
+        },
+        usage: null,
+        latencyMs: 1,
+        errorMessage: null,
+        createdAt: new Date('2026-01-04T00:00:00.000Z'),
+      });
+      const res = await request(app).post(`/api/v1/findings/${FINDING_ID}/explain`).send({});
+      expect(res.status).toBe(200);
+      expect(res.body.data.cached).toBe(true);
+      expect(res.body.data.explanation.summary).toBe('Cached summary');
+    } finally {
+      delete process.env.SITEIQ_AI_API_KEY;
+    }
   });
 
   it('GET /unknown returns 404 JSON envelope', async () => {

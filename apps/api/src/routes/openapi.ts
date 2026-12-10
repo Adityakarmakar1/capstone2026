@@ -198,6 +198,61 @@ router.get('/', (_req: Request, res: Response) => {
           responses: { '200': { description: 'Comparison detail' }, '404': { description: 'Not found' } },
         },
       },
+      '/api/v1/ai/status': {
+        get: {
+          summary: 'AI explanation configuration status (Phase 4)',
+          operationId: 'getAiStatus',
+          responses: { '200': { description: 'Configured or not, provider/model names only' } },
+        },
+      },
+      '/api/v1/findings/{id}/explain': {
+        post: {
+          summary: 'Generate evidence-only AI explanation for a finding (Phase 4)',
+          operationId: 'explainFinding',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: { forceRefresh: { type: 'boolean', default: false } },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': { description: 'Cached explanation' },
+            '201': { description: 'New schema-validated explanation + AIRun trace' },
+            '404': { description: 'Finding not found' },
+            '502': { description: 'AI provider error or invalid output' },
+            '503': { description: 'AI not configured (SITEIQ_AI_API_KEY unset)' },
+          },
+        },
+      },
+      '/api/v1/findings/{id}/explanation': {
+        get: {
+          summary: 'Latest stored AI explanation for a finding',
+          operationId: 'getFindingExplanation',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Explanation or null, plus AI status' }, '404': { description: 'Not found' } },
+        },
+      },
+      '/api/v1/findings/{id}/ai-runs': {
+        get: {
+          summary: 'AI run trace history for a finding',
+          operationId: 'listFindingAiRuns',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'AIRun traces, newest first' }, '404': { description: 'Not found' } },
+        },
+      },
+      '/api/v1/scans/{id}/ai-runs': {
+        get: {
+          summary: 'AI run trace history for a scan',
+          operationId: 'listScanAiRuns',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'AIRun traces, newest first' }, '404': { description: 'Not found' } },
+        },
+      },
       '/api/v1/rules': {
         get: {
           summary: 'List registered analyzer rules',
