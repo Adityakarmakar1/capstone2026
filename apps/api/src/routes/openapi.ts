@@ -154,6 +154,50 @@ router.get('/', (_req: Request, res: Response) => {
           responses: { '200': { description: 'Finding updated and scores recalculated' } },
         },
       },
+      '/api/v1/projects/{projectId}/comparisons': {
+        get: {
+          summary: 'List before/after comparisons for a project (summaries)',
+          operationId: 'listComparisons',
+          security: [{ devUser: [] }],
+          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Comparison history, newest first' }, '404': { description: 'Project not found' } },
+        },
+        post: {
+          summary: 'Compare two completed scans by finding fingerprint (Phase 7)',
+          operationId: 'createComparison',
+          security: [{ devUser: [] }],
+          parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['baselineScanId', 'targetScanId'],
+                  properties: {
+                    baselineScanId: { type: 'string', description: 'Earlier (before) scan id' },
+                    targetScanId: { type: 'string', description: 'Later (after) scan id' },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '201': { description: 'Comparison with verdict, score deltas, warnings and grouped findings' },
+            '404': { description: 'Project or scan not found' },
+            '422': { description: 'Scans not comparable (different project, not completed, analysis unfinished)' },
+          },
+        },
+      },
+      '/api/v1/comparisons/{id}': {
+        get: {
+          summary: 'Get one comparison with grouped findings',
+          operationId: 'getComparison',
+          security: [{ devUser: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Comparison detail' }, '404': { description: 'Not found' } },
+        },
+      },
       '/api/v1/rules': {
         get: {
           summary: 'List registered analyzer rules',

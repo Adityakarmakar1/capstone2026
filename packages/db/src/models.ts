@@ -455,3 +455,71 @@ findingSchema.index({ scanId: 1, category: 1, severity: 1 });
 findingSchema.index({ projectId: 1, fingerprint: 1 });
 
 export const Finding = mongoose.model<IFinding>('Finding', findingSchema);
+
+// ─── Comparison (Blueprint Phase 7) ──────────────────────
+// Blueprint entity: Comparison { beforeScanId, afterScanId, result }.
+// Repo naming follows the task/API vocabulary (baseline/target). The full
+// grouped result (compact finding snapshots) is stored, not recomputed on
+// read: re-analyzing a scan replaces its findings, and a validation record
+// must keep showing what was actually compared at the time.
+
+export interface IComparison extends Document {
+  projectId: mongoose.Types.ObjectId;
+  baselineScanId: mongoose.Types.ObjectId;
+  targetScanId: mongoose.Types.ObjectId;
+  verdict: string;
+  summary: Record<string, unknown>;
+  scoreDeltas: Record<string, unknown>;
+  warnings: { code: string; message: string; details?: unknown }[];
+  groups: Record<string, unknown>;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const comparisonSchema = new Schema<IComparison>(
+  {
+    projectId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Project',
+      required: true,
+      index: true,
+    },
+    baselineScanId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Scan',
+      required: true,
+      index: true,
+    },
+    targetScanId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Scan',
+      required: true,
+      index: true,
+    },
+    verdict: {
+      type: String,
+      enum: ['improved', 'regressed', 'mixed', 'no_change'],
+      required: true,
+      index: true,
+    },
+    summary: { type: Schema.Types.Mixed, required: true },
+    scoreDeltas: { type: Schema.Types.Mixed, required: true },
+    warnings: {
+      type: [
+        {
+          code: { type: String, required: true },
+          message: { type: String, required: true },
+          details: { type: Schema.Types.Mixed },
+        },
+      ],
+      default: [],
+    },
+    groups: { type: Schema.Types.Mixed, required: true },
+  },
+  { timestamps: true }
+);
+
+// Remediation history per project, newest first
+comparisonSchema.index({ projectId: 1, createdAt: -1 });
+
+export const Comparison = mongoose.model<IComparison>('Comparison', comparisonSchema);

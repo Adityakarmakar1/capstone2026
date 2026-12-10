@@ -220,7 +220,7 @@ router.get('/:id', async (req: Request, res: Response) => {
     { check: 'Repository assessment', reason: 'No GitHub repository connected.' },
     { check: 'AI explanation', reason: 'Phase 4 not built; findings carry deterministic remediation only.' },
     { check: 'E-commerce analysis', reason: 'Phase 5 not built.' },
-    { check: 'Before/after validation', reason: 'Phase 7 not built; fixed status is manual, not re-observed.' },
+    { check: 'Before/after validation', reason: 'Available by comparing two completed scans of this project (Phase 7); manual fixed status alone is not re-observation.' },
   ];
   if (!externalMetrics) {
     checksNotRun.push({

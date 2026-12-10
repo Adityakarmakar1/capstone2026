@@ -150,6 +150,17 @@ export const ConfidenceClass = {
 
 export type ConfidenceClass = (typeof ConfidenceClass)[keyof typeof ConfidenceClass];
 
+// ─── Before/after comparison (Blueprint Phase 7) ─────────
+
+export const ComparisonVerdict = {
+  IMPROVED: 'improved',
+  REGRESSED: 'regressed',
+  MIXED: 'mixed',
+  NO_CHANGE: 'no_change',
+} as const;
+
+export type ComparisonVerdict = (typeof ComparisonVerdict)[keyof typeof ComparisonVerdict];
+
 /** Map a numeric confidence (0–1) onto the blueprint confidence classes. */
 export function confidenceClassFor(confidence: number, severity?: string): ConfidenceClass {
   if (severity === 'info') return ConfidenceClass.INFORMATIONAL;

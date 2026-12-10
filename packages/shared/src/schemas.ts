@@ -10,6 +10,7 @@ import {
   FindingStatus,
   AnalysisStatus,
   ConfidenceClass,
+  ComparisonVerdict,
 } from './enums.js';
 
 // ─── Common ──────────────────────────────────────────────
@@ -337,6 +338,127 @@ export const observationSchema = z.object({
 });
 
 export type ObservationResponse = z.infer<typeof observationSchema>;
+
+// ─── Before/After Comparison (Blueprint Phase 7) ─────────
+
+const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Must be a valid id');
+
+export const createComparisonSchema = z
+  .object({
+    baselineScanId: objectIdSchema,
+    targetScanId: objectIdSchema,
+  })
+  .strict()
+  .refine((v) => v.baselineScanId !== v.targetScanId, {
+    message: 'Baseline and target scans must be different',
+  });
+
+export type CreateComparisonInput = z.infer<typeof createComparisonSchema>;
+
+export interface ComparisonWarning {
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+}
+
+/** Minimal finding shape the comparison engine needs (observed state). */
+export interface ComparisonFindingInput {
+  fingerprint: string;
+  ruleId: string;
+  category: Category | string;
+  severity: Severity | string;
+  title: string;
+  status?: string;
+  affectedCount?: number;
+  affectedPages?: AffectedPageRef[];
+  evidence?: FindingEvidence;
+}
+
+/** Minimal scan shape the comparison engine needs for scope checks. */
+export interface ComparisonScanMeta {
+  id: string;
+  projectId: string;
+  targetUrl: string;
+  status: string;
+  analysisStatus?: string | null;
+  scannerVersion?: string | null;
+  analyzerVersion?: string | null;
+  scores?: ScanScores | null;
+  config?: { [K in keyof ScanConfig]?: unknown } | null;
+  stats?: {
+    pagesCrawled?: number;
+    pagesFailed?: number;
+    pagesSkipped?: number;
+    terminatedBy?: string | null;
+  } | null;
+  createdAt?: string;
+}
+
+export interface ComparisonFindingSnapshot {
+  fingerprint: string;
+  ruleId: string;
+  category: string;
+  severity: string;
+  title: string;
+  status: string | null;
+  affectedCount: number;
+  affectedPages: { url: string }[];
+  evidence?: FindingEvidence;
+}
+
+export interface PersistingComparisonFinding {
+  fingerprint: string;
+  ruleId: string;
+  category: string;
+  title: string;
+  baseline: ComparisonFindingSnapshot;
+  target: ComparisonFindingSnapshot;
+  severityChange: 'escalated' | 'de_escalated' | null;
+  affectedCountDelta: number;
+}
+
+export interface ComparisonGroupCounts {
+  total: number;
+  byCategory: Record<string, number>;
+  bySeverity: Record<string, number>;
+}
+
+export interface ComparisonSummary {
+  baselineTotal: number;
+  targetTotal: number;
+  resolved: ComparisonGroupCounts;
+  new: ComparisonGroupCounts;
+  persisting: ComparisonGroupCounts;
+  escalated: ComparisonGroupCounts;
+  deEscalated: ComparisonGroupCounts;
+  /** Severity-weighted movement behind the verdict (see comparison engine). */
+  improvementWeight: number;
+  regressionWeight: number;
+  coverageReduced: boolean;
+  /** False when warnings mean deltas must not be read as proof of a fix. */
+  reliable: boolean;
+}
+
+export interface ComparisonScoreDeltas {
+  overall: number | null;
+  byCategory: Record<string, number | null>;
+  baseline: ScanScores | null;
+  target: ScanScores | null;
+}
+
+export interface ComparisonResult {
+  verdict: ComparisonVerdict;
+  summary: ComparisonSummary;
+  scoreDeltas: ComparisonScoreDeltas;
+  warnings: ComparisonWarning[];
+  groups: {
+    resolved: ComparisonFindingSnapshot[];
+    new: ComparisonFindingSnapshot[];
+    persisting: PersistingComparisonFinding[];
+    escalated: PersistingComparisonFinding[];
+    deEscalated: PersistingComparisonFinding[];
+  };
+}
 
 // ─── Error Envelope ──────────────────────────────────────
 

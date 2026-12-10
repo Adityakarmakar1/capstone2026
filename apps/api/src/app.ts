@@ -10,6 +10,7 @@ import healthRouter from './routes/health.js';
 import projectsRouter from './routes/projects.js';
 import scansRouter, { projectScansRouter } from './routes/scans.js';
 import findingsRouter, { rulesRouter } from './routes/findings.js';
+import comparisonsRouter, { projectComparisonsRouter } from './routes/comparisons.js';
 import openapiRouter from './routes/openapi.js';
 
 export function createApp(): Express {
@@ -54,8 +55,10 @@ export function createApp(): Express {
   app.use('/api/v1', apiLimiter);
   app.use('/api/v1', requireUser);
   app.use('/api/v1/projects/:projectId/scans', scanLimiter, projectScansRouter);
+  app.use('/api/v1/projects/:projectId/comparisons', projectComparisonsRouter);
   app.use('/api/v1/projects', projectsRouter);
   app.use('/api/v1/scans', scansRouter);
+  app.use('/api/v1/comparisons', comparisonsRouter);
   app.use('/api/v1/findings', findingsRouter);
   app.use('/api/v1/rules', rulesRouter);
 

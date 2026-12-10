@@ -127,6 +127,12 @@ function ProjectCard({ project }: { project: Project }) {
 
       {/* Action */}
       <button
+        className="btn-secondary w-full justify-center"
+        onClick={(e) => { e.stopPropagation(); navigate(`/projects/${project.id}/comparisons`); }}
+      >
+        Before / After
+      </button>
+      <button
         id={`scan-btn-${project.id}`}
         className="btn-primary w-full justify-center"
         disabled={isPending || project.lastScanStatus === 'running' || project.lastScanStatus === 'queued'}

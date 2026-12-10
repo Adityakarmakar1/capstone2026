@@ -158,6 +158,12 @@ export default function ScanDetailPage() {
                 >
                   View Findings{scores ? ` (${scores.totalFindings})` : ''}
                 </Link>
+                <Link
+                  to={`/projects/${scan.projectId}/comparisons`}
+                  className="btn-secondary"
+                >
+                  Before / After
+                </Link>
               </>
             )}
 

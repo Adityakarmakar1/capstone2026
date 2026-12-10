@@ -23,6 +23,7 @@ import { contentRules } from './rules/content.js';
 import { uxRules } from './rules/ux.js';
 
 export { computeScores, SEVERITY_WEIGHTS, CORE_CATEGORIES } from './scoring.js';
+export { compareScans, comparisonRejectionReasons, type ComparisonInput } from './comparison.js';
 export { seoRules } from './rules/seo.js';
 export { securityRules } from './rules/security.js';
 export { performanceRules } from './rules/performance.js';

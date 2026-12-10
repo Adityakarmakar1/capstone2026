@@ -14,6 +14,56 @@ const mockProjectDoc = {
   updatedAt: new Date('2026-01-01T00:00:00.000Z'),
 };
 
+const BASELINE_ID = '111111111111111111111111';
+const TARGET_ID = '222222222222222222222222';
+const OTHER_PROJECT_SCAN_ID = '333333333333333333333333';
+const CANCELED_SCAN_ID = '444444444444444444444444';
+const COMPARISON_ID = '555555555555555555555555';
+
+function mockScan(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    _id: { toString: () => id },
+    projectId: { toString: () => 'proj-1' },
+    targetUrl: 'https://1.1.1.1',
+    status: 'completed',
+    analysisStatus: 'completed',
+    scannerVersion: '0.1.0',
+    analyzerVersion: '0.3.0',
+    scores: { overall: 80, byCategory: { seo: 70 }, countsBySeverity: {}, totalFindings: 1 },
+    config: { maxPages: 25, assessmentMode: 'external' },
+    stats: { pagesCrawled: 5, pagesFailed: 0, pagesSkipped: 0, terminatedBy: null },
+    finishedAt: new Date('2026-01-02T00:00:00.000Z'),
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    ...overrides,
+  };
+}
+
+const mockScans: Record<string, unknown> = {
+  [BASELINE_ID]: mockScan(BASELINE_ID),
+  [TARGET_ID]: mockScan(TARGET_ID, {
+    scores: { overall: 90, byCategory: { seo: 90 }, countsBySeverity: {}, totalFindings: 0 },
+  }),
+  [OTHER_PROJECT_SCAN_ID]: mockScan(OTHER_PROJECT_SCAN_ID, {
+    projectId: { toString: () => 'proj-2' },
+  }),
+  [CANCELED_SCAN_ID]: mockScan(CANCELED_SCAN_ID, { status: 'canceled' }),
+};
+
+const mockFinding = {
+  fingerprint: 'fp-1',
+  ruleId: 'seo.title.missing',
+  category: 'seo',
+  severity: 'high',
+  title: 'Missing title',
+  status: 'open',
+  affectedCount: 1,
+  affectedPages: [{ pageId: 'p1', url: 'https://1.1.1.1/' }],
+  evidence: {},
+};
+
+let storedComparison: Record<string, unknown> | null = null;
+
 vi.mock('@siteiq/db', () => ({
   isDBConnected: vi.fn(() => true),
   connectDB: vi.fn(),
@@ -37,8 +87,8 @@ vi.mock('@siteiq/db', () => ({
       targetUrl: 'https://1.1.1.1',
       status: 'queued',
     })),
-    findById: vi.fn(() => ({
-      lean: vi.fn(async () => null),
+    findById: vi.fn((id: unknown) => ({
+      lean: vi.fn(async () => mockScans[String(id)] ?? null),
     })),
   },
   Page: {
@@ -47,13 +97,39 @@ vi.mock('@siteiq/db', () => ({
   },
   PageObservation: {},
   Finding: {
-    find: vi.fn(() => ({
+    find: vi.fn((filter: any) => ({
       sort: vi.fn(() => ({ skip: vi.fn(() => ({ limit: vi.fn(() => ({ lean: vi.fn(async () => []) })) })) })),
       select: vi.fn(() => ({ lean: vi.fn(async () => []) })),
-      lean: vi.fn(async () => []),
+      lean: vi.fn(async () =>
+        String(filter?.scanId) === BASELINE_ID ? [mockFinding] : []
+      ),
     })),
     countDocuments: vi.fn(async () => 0),
     findById: vi.fn(async () => null),
+  },
+  Comparison: {
+    create: vi.fn(async (doc: Record<string, unknown>) => {
+      storedComparison = {
+        ...doc,
+        _id: { toString: () => COMPARISON_ID },
+        projectId: { toString: () => 'proj-1' },
+        baselineScanId: { toString: () => BASELINE_ID },
+        targetScanId: { toString: () => TARGET_ID },
+        createdAt: new Date('2026-01-03T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-03T00:00:00.000Z'),
+      };
+      return storedComparison;
+    }),
+    find: vi.fn(() => ({
+      sort: vi.fn(() => ({
+        limit: vi.fn(() => ({
+          lean: vi.fn(async () => (storedComparison ? [storedComparison] : [])),
+        })),
+      })),
+    })),
+    findById: vi.fn((id: unknown) => ({
+      lean: vi.fn(async () => (String(id) === COMPARISON_ID ? storedComparison : null)),
+    })),
   },
 }));
 
@@ -79,6 +155,7 @@ describe('SiteIQ API routes', () => {
     expect(res.status).toBe(200);
     expect(res.body.openapi).toBe('3.1.0');
     expect(res.body.paths['/api/v1/projects']).toBeDefined();
+    expect(res.body.paths['/api/v1/projects/{projectId}/comparisons']).toBeDefined();
   });
 
   it('GET /api/v1/projects lists projects', async () => {
@@ -131,6 +208,60 @@ describe('SiteIQ API routes', () => {
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.data)).toBe(true);
     expect(res.body.total).toBeGreaterThan(15);
+  });
+
+  it('POST comparison creates a persisted before/after result', async () => {
+    const res = await request(app)
+      .post('/api/v1/projects/proj-1/comparisons')
+      .send({ baselineScanId: BASELINE_ID, targetScanId: TARGET_ID });
+    expect(res.status).toBe(201);
+    expect(res.body.data.id).toBe(COMPARISON_ID);
+    expect(res.body.data.verdict).toBe('improved');
+    expect(res.body.data.summary.resolved.total).toBe(1);
+    expect(res.body.data.groups.resolved[0].ruleId).toBe('seo.title.missing');
+    expect(res.body.data.scoreDeltas.overall).toBe(10);
+    expect(res.body.data.warnings).toEqual([]);
+  });
+
+  it('POST comparison rejects scans from another project', async () => {
+    const res = await request(app)
+      .post('/api/v1/projects/proj-1/comparisons')
+      .send({ baselineScanId: BASELINE_ID, targetScanId: OTHER_PROJECT_SCAN_ID });
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('COMPARISON_NOT_COMPARABLE');
+  });
+
+  it('POST comparison rejects non-completed scans', async () => {
+    const res = await request(app)
+      .post('/api/v1/projects/proj-1/comparisons')
+      .send({ baselineScanId: BASELINE_ID, targetScanId: CANCELED_SCAN_ID });
+    expect(res.status).toBe(422);
+    expect(res.body.error.message).toMatch(/not 'completed'/);
+  });
+
+  it('POST comparison validates ids and distinct scans', async () => {
+    const same = await request(app)
+      .post('/api/v1/projects/proj-1/comparisons')
+      .send({ baselineScanId: BASELINE_ID, targetScanId: BASELINE_ID });
+    expect(same.status).toBe(400);
+    const bad = await request(app)
+      .post('/api/v1/projects/proj-1/comparisons')
+      .send({ baselineScanId: 'nope', targetScanId: TARGET_ID });
+    expect(bad.status).toBe(400);
+  });
+
+  it('GET comparisons lists history and GET one returns groups', async () => {
+    await request(app)
+      .post('/api/v1/projects/proj-1/comparisons')
+      .send({ baselineScanId: BASELINE_ID, targetScanId: TARGET_ID });
+    const list = await request(app).get('/api/v1/projects/proj-1/comparisons');
+    expect(list.status).toBe(200);
+    expect(list.body.total).toBe(1);
+    expect(list.body.data[0].groups).toBeUndefined();
+
+    const one = await request(app).get(`/api/v1/comparisons/${COMPARISON_ID}`);
+    expect(one.status).toBe(200);
+    expect(one.body.data.groups.resolved).toHaveLength(1);
   });
 
   it('GET /unknown returns 404 JSON envelope', async () => {

@@ -74,6 +74,9 @@ Full OpenAPI spec available at runtime: `GET /openapi.json`
 | `/api/v1/scans/:id` | GET | Scan status + stats |
 | `/api/v1/scans/:id/cancel` | POST | Request cancellation |
 | `/api/v1/scans/:id/pages` | GET | Paginated crawled pages |
+| `/api/v1/projects/:id/comparisons` | POST | Compare two completed scans (before/after) |
+| `/api/v1/projects/:id/comparisons` | GET | Comparison history for a project |
+| `/api/v1/comparisons/:id` | GET | One comparison with grouped findings |
 
 ### Start a Scan (curl example)
 
@@ -127,7 +130,7 @@ All analyzers in Phase 2+ re-run against stored observations — **no re-crawl r
 | 4 | AI intelligence (evidence-only explanations) |
 | 5 | E-commerce intelligence |
 | 6 | GitHub developer agent |
-| 7 | Validation + before/after comparison |
+| **7** ✅ | Validation + before/after comparison (fingerprint diff, verdict, warnings) |
 | 8 | REST API + API keys (API exists; keys pending) |
 | 9 | Browser extension / SDK |
 | 10 | CI/CD + production hardening |

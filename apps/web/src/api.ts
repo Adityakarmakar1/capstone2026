@@ -68,6 +68,16 @@ export const api = {
         body: JSON.stringify(body),
       }),
   },
+  comparisons: {
+    create: (projectId: string, body: { baselineScanId: string; targetScanId: string }) =>
+      request<ApiResponse<Comparison>>(`/api/v1/projects/${projectId}/comparisons`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    list: (projectId: string) =>
+      request<ApiResponse<Comparison[]>>(`/api/v1/projects/${projectId}/comparisons`),
+    get: (id: string) => request<ApiResponse<Comparison>>(`/api/v1/comparisons/${id}`),
+  },
   rules: {
     list: () => request<ApiResponse<RuleMetadata[]>>('/api/v1/rules'),
   },
@@ -247,4 +257,97 @@ export interface Health {
   scannerVersion: string;
   uptime: number;
   timestamp: string;
+}
+
+// ─── Before/After Comparison (Phase 7) ───────────────────
+
+export type ComparisonVerdict = 'improved' | 'regressed' | 'mixed' | 'no_change';
+
+export interface ComparisonWarning {
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+}
+
+export interface ComparisonGroupCounts {
+  total: number;
+  byCategory: Record<string, number>;
+  bySeverity: Record<string, number>;
+}
+
+export interface ComparisonSummary {
+  baselineTotal: number;
+  targetTotal: number;
+  resolved: ComparisonGroupCounts;
+  new: ComparisonGroupCounts;
+  persisting: ComparisonGroupCounts;
+  escalated: ComparisonGroupCounts;
+  deEscalated: ComparisonGroupCounts;
+  improvementWeight: number;
+  regressionWeight: number;
+  coverageReduced: boolean;
+  reliable: boolean;
+}
+
+export interface ComparisonFindingSnapshot {
+  fingerprint: string;
+  ruleId: string;
+  category: string;
+  severity: string;
+  title: string;
+  status: string | null;
+  affectedCount: number;
+  affectedPages: { url: string }[];
+  evidence?: FindingEvidence;
+}
+
+export interface PersistingComparisonFinding {
+  fingerprint: string;
+  ruleId: string;
+  category: string;
+  title: string;
+  baseline: ComparisonFindingSnapshot;
+  target: ComparisonFindingSnapshot;
+  severityChange: 'escalated' | 'de_escalated' | null;
+  affectedCountDelta: number;
+}
+
+export interface ComparisonScanSummary {
+  id: string;
+  targetUrl: string;
+  status: string;
+  analysisStatus: string | null;
+  scannerVersion: string;
+  analyzerVersion: string | null;
+  scores: ScanScores | null;
+  pagesCrawled: number;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface Comparison {
+  id: string;
+  projectId: string;
+  baselineScanId: string;
+  targetScanId: string;
+  baseline: ComparisonScanSummary | null;
+  target: ComparisonScanSummary | null;
+  verdict: ComparisonVerdict;
+  summary: ComparisonSummary;
+  scoreDeltas: {
+    overall: number | null;
+    byCategory: Record<string, number | null>;
+    baseline: ScanScores | null;
+    target: ScanScores | null;
+  };
+  warnings: ComparisonWarning[];
+  groups?: {
+    resolved: ComparisonFindingSnapshot[];
+    new: ComparisonFindingSnapshot[];
+    persisting: PersistingComparisonFinding[];
+    escalated: PersistingComparisonFinding[];
+    deEscalated: PersistingComparisonFinding[];
+  };
+  createdAt: string;
+  updatedAt: string;
 }

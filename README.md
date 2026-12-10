@@ -68,4 +68,10 @@ apps/worker (separate process)
 - [x] Phase 1 — Crawler
 - [x] Phase 2 — Core Website Analysis (SEO/UX/accessibility/content/performance rules; optional PageSpeed/CrUX metrics)
 - [x] Phase 3 — Cybersecurity Engine (TLS, transport, headers, cookies, OWASP mapping, scope report)
-- [ ] Phase 4+ — AI, e-commerce, GitHub agent, validation, API keys, extension, CI/CD
+- [x] Phase 7 — Validation + Before/After (fingerprint comparison of two completed scans: resolved/new/persisting/escalated, score deltas, comparability warnings, persisted history)
+- [ ] Phase 4 — AI intelligence (not built)
+- [ ] Phase 5 — E-commerce intelligence (not built)
+- [ ] Phase 6 — GitHub developer agent (not built)
+- [ ] Phase 8 — REST API + API keys (API exists; keys/auth pending)
+- [ ] Phase 9 — Browser extension / SDK (not built)
+- [ ] Phase 10 — CI/CD + production hardening (not built)
