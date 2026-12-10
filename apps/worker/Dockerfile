@@ -31,11 +31,13 @@ RUN pnpm --filter @siteiq/worker run build \
  && pnpm --filter @siteiq/worker deploy --prod /prod/worker
 
 FROM mcr.microsoft.com/playwright:v1.64.1-noble AS prod
-ENV NODE_ENV=production HOME=/tmp
-RUN groupadd -r siteiq && useradd -r -g siteiq -u 1001 siteiq
+ENV NODE_ENV=production HOME=/home/pwuser
+# The Playwright image already ships a non-root user, pwuser (uid/gid
+# 1001) — creating another user with uid 1001 fails the build
+# ("UID 1001 is not unique"), so run as pwuser.
 WORKDIR /app
-COPY --from=build --chown=siteiq:siteiq /prod/worker ./
-USER siteiq
+COPY --from=build --chown=pwuser:pwuser /prod/worker ./
+USER pwuser
 # No HTTP port: the worker only consumes the BullMQ queue. Liveness is
 # visible via `docker compose logs worker` and scan progress in the UI.
 CMD ["node", "dist/index.js"]
