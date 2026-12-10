@@ -14,6 +14,7 @@ const CATEGORIES = [
   { id: 'accessibility', label: 'Accessibility' },
   { id: 'ux',            label: 'UX' },
   { id: 'content',       label: 'Content' },
+  { id: 'ecommerce',     label: 'E-commerce' },
 ];
 
 const SEVERITY_BADGE: Record<string, string> = {

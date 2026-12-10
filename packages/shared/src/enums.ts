@@ -60,6 +60,7 @@ export const ObservationType = {
   TLS: 'tls',
   TRANSPORT: 'transport',
   EXTERNAL_METRICS: 'external_metrics',
+  ECOMMERCE: 'ecommerce',
 } as const;
 
 export type ObservationType = (typeof ObservationType)[keyof typeof ObservationType];

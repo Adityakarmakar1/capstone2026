@@ -37,15 +37,16 @@ function makeCtx(pages: PageContext[], siteObservations: RuleContext['siteObserv
 describe('Analyzer Rule Packs & Scoring', () => {
   const reg = createDefaultRegistry();
 
-  it('registers 39 rules across SEO, Security, Performance, Accessibility, UX, and Content', () => {
+  it('registers 48 rules across SEO, Security, Performance, Accessibility, UX, Content, and E-commerce', () => {
     const all = reg.getAllRules();
-    expect(all.length).toBe(39);
+    expect(all.length).toBe(48);
     expect(reg.getRulesByCategory(Category.SEO).length).toBe(13);
     expect(reg.getRulesByCategory(Category.SECURITY).length).toBe(10);
     expect(reg.getRulesByCategory(Category.PERFORMANCE).length).toBe(5);
     expect(reg.getRulesByCategory(Category.ACCESSIBILITY).length).toBe(4);
     expect(reg.getRulesByCategory(Category.UX).length).toBe(4);
     expect(reg.getRulesByCategory(Category.CONTENT).length).toBe(3);
+    expect(reg.getRulesByCategory(Category.ECOMMERCE).length).toBe(9);
     // Every security rule carries an OWASP WSTG/ASVS mapping (Phase 3).
     for (const rule of reg.getRulesByCategory(Category.SECURITY)) {
       expect(rule.metadata.owasp?.wstg?.length, rule.metadata.id).toBeGreaterThan(0);

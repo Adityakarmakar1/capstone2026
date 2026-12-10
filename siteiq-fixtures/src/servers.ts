@@ -209,3 +209,62 @@ export function startSsrfBait() {
       <a href="file:///etc/passwd">file read</a>`);
   });
 }
+
+// ── ecommerce-issues: product page, planted Phase 5 issues ──
+// Visible price + add-to-cart but NO Product structured data, checkout
+// linked over plain HTTP, and no shipping/returns policy links.
+export function startEcommerceIssues() {
+  return serve((_req, res) => {
+    ok(res, html('<title>Trail Shoes — Shop</title><meta name="description" content="Trail shoes product page">') + `
+      <h1>Trail Shoes</h1>
+      <p class="price">₹1,999</p>
+      <p>128 customer reviews</p>
+      <button>Add to Cart</button>
+      <a href="http://example.com/checkout">Checkout</a>
+      <a href="/cart">Cart</a>
+    </body></html>`);
+  });
+}
+
+// ── ecommerce-clean: complete product page, no Phase 5 findings ──
+export function startEcommerceClean() {
+  return serve((_req, res) => {
+    ok(res, html(`<title>Trail Shoes — Shop</title>
+      <meta name="description" content="Trail shoes product page">
+      <meta property="og:type" content="product">
+      <script type="application/ld+json">${JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: 'Trail Shoes',
+        image: 'https://example.com/shoes.jpg',
+        description: 'Lightweight trail running shoes.',
+        offers: {
+          '@type': 'Offer',
+          price: 1999,
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+        },
+        aggregateRating: { '@type': 'AggregateRating', ratingValue: 4.5, reviewCount: 128 },
+      })}</script>`) + `
+      <h1>Trail Shoes</h1>
+      <p class="price">₹1,999</p>
+      <p>In stock — 128 customer reviews</p>
+      <button>Add to Cart</button>
+      <a href="https://example.com/checkout">Checkout</a>
+      <a href="/shipping-policy">Shipping Policy</a>
+      <a href="/returns-policy">Returns Policy</a>
+    </body></html>`);
+  });
+}
+
+// ── non-commerce-blog: price mention only, zero e-commerce findings ──
+export function startNonCommerceBlog() {
+  return serve((_req, res) => {
+    ok(res, html('<title>My Blog</title><meta name="description" content="A personal blog">') + `
+      <h1>Books I read this year</h1>
+      <p>The hardcover cost $20 at my local store, and the paperback was $12.
+      I write about reading, travel and photography every week.</p>
+      <a href="/about">About</a>
+    </body></html>`);
+  });
+}

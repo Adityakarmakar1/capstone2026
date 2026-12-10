@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { Finding, Project, Scan, type IFinding } from '@siteiq/db';
 import type { Types } from 'mongoose';
-import { FindingStatus, updateFindingSchema, type Finding as FindingDTO } from '@siteiq/shared';
+import { Category, FindingStatus, updateFindingSchema, type Finding as FindingDTO } from '@siteiq/shared';
 import { computeScores, registry } from '@siteiq/analyzers';
 import { validateBody } from '../middleware/validate.js';
 import { projectScopeDenied } from '../middleware/auth.js';
@@ -64,12 +64,19 @@ router.patch('/:id', validateBody(updateFindingSchema), async (req: Request, res
 
   // Recompute scan scores using updated finding statuses
   const [scan, allFindings] = await Promise.all([
-    Scan.findById(finding.scanId).select('stats').lean(),
+    Scan.findById(finding.scanId).select('stats scores').lean(),
     Finding.find({ scanId: finding.scanId }).lean<LeanFinding[]>(),
   ]);
 
   const totalPages = scan?.stats?.pagesCrawled || 1;
-  const scores = computeScores(allFindings as unknown as FindingDTO[], totalPages);
+  // E-commerce stays applicable if it was scored at analysis time (clean
+  // commerce scans have no ecommerce findings to infer it from).
+  const ecommerceApplicable =
+    (scan as any)?.scores?.byCategory?.ecommerce !== undefined ||
+    allFindings.some((f) => f.category === Category.ECOMMERCE);
+  const scores = computeScores(allFindings as unknown as FindingDTO[], totalPages, {
+    applicableCategories: ecommerceApplicable ? [Category.ECOMMERCE] : [],
+  });
   await Scan.findByIdAndUpdate(finding.scanId, { scores });
 
   logger.info({ findingId: finding._id.toString(), status }, 'finding.status_updated');

@@ -33,6 +33,18 @@ const CATEGORY_OVERALL_WEIGHTS: Record<string, number> = {
 };
 
 /**
+ * Categories that only apply to some sites (Phase 5: e-commerce). They are
+ * scored — and weighted into the overall — only when the caller reports
+ * them applicable (commerce detected). Otherwise they are absent from
+ * byCategory entirely, so a non-commerce site is never dragged down.
+ */
+export const CONDITIONAL_CATEGORIES: Category[] = [Category.ECOMMERCE];
+
+const CONDITIONAL_CATEGORY_WEIGHTS: Record<string, number> = {
+  [Category.ECOMMERCE]: 0.10,
+};
+
+/**
  * Compute per-category (0–100) and overall (0–100) scores from aggregated findings.
  *
  * Formula:
@@ -44,11 +56,18 @@ const CATEGORY_OVERALL_WEIGHTS: Record<string, number> = {
  * - Overall score = weighted average of Security (25%), Accessibility (20%), SEO (20%),
  *   Performance (15%), UX (10%) and Content (10%).
  */
-export function computeScores(findings: Pick<Finding, 'category' | 'severity' | 'status' | 'affectedCount'>[], totalPages: number): ScanScores {
+export function computeScores(
+  findings: Pick<Finding, 'category' | 'severity' | 'status' | 'affectedCount'>[],
+  totalPages: number,
+  options?: { applicableCategories?: Category[] }
+): ScanScores {
   const safePageCount = Math.max(totalPages, 1);
 
+  const applicableConditional = CONDITIONAL_CATEGORIES.filter(
+    (cat) => options?.applicableCategories?.includes(cat)
+  );
   const penaltiesByCategory: Record<string, number> = {};
-  for (const cat of CORE_CATEGORIES) {
+  for (const cat of [...CORE_CATEGORIES, ...applicableConditional]) {
     penaltiesByCategory[cat] = 0;
   }
 
@@ -73,7 +92,8 @@ export function computeScores(findings: Pick<Finding, 'category' | 'severity' | 
 
     const prevalence = Math.min((f.affectedCount || 1) / safePageCount, 1);
     const penalty = baseWeight * (0.5 + 0.5 * prevalence);
-    penaltiesByCategory[f.category] = (penaltiesByCategory[f.category] ?? 0) + penalty;
+    if (!(f.category in penaltiesByCategory)) continue;
+    penaltiesByCategory[f.category] += penalty;
   }
 
   const byCategory: Record<string, number> = {};
@@ -83,7 +103,11 @@ export function computeScores(findings: Pick<Finding, 'category' | 'severity' | 
 
   let overallWeighted = 0;
   let weightSum = 0;
-  for (const [cat, weight] of Object.entries(CATEGORY_OVERALL_WEIGHTS)) {
+  const weights = { ...CATEGORY_OVERALL_WEIGHTS };
+  for (const cat of applicableConditional) {
+    weights[cat] = CONDITIONAL_CATEGORY_WEIGHTS[cat] ?? 0;
+  }
+  for (const [cat, weight] of Object.entries(weights)) {
     const score = byCategory[cat] ?? 100;
     overallWeighted += score * weight;
     weightSum += weight;

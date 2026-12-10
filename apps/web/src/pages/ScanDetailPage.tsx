@@ -17,6 +17,7 @@ const CATEGORY_META = [
   { id: 'accessibility', label: 'Accessibility', color: '#3DBE94' },
   { id: 'ux',            label: 'UX',            color: '#8B5CF6' },
   { id: 'content',       label: 'Content',       color: '#14B8A6' },
+  { id: 'ecommerce',     label: 'E-commerce',    color: '#F97316' },
 ];
 
 function scoreColor(score: number): string {
@@ -228,7 +229,7 @@ export default function ScanDetailPage() {
               </button>
 
               {/* Category scores */}
-              {CATEGORY_META.map((cat) => {
+              {CATEGORY_META.filter((cat) => cat.id !== 'ecommerce' || scores.byCategory?.ecommerce !== undefined).map((cat) => {
                 const val = scores.byCategory?.[cat.id] ?? 100;
                 return (
                   <button

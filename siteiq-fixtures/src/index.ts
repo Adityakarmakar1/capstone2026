@@ -14,5 +14,8 @@ export {
   startQueryExplosion,
   startHang,
   startSsrfBait,
+  startEcommerceIssues,
+  startEcommerceClean,
+  startNonCommerceBlog,
   type FixtureServer,
 } from './servers.js';

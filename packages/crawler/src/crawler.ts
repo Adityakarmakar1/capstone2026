@@ -4,8 +4,9 @@ import { Page, PageObservation, Scan, type IScan, type IScanConfig, type IExtrac
 import { PageStatus, PageErrorCode, ObservationType, type ScanStats } from '@siteiq/shared';
 import { validateURLWithDNS, isBlockedNavigationScheme } from './ssrf.js';
 import { normalizeUrl, isSameOrigin, isNavigableUrl, UrlDeduplicator } from './normalizer.js';
-import { extractMeta, extractHeadings, extractLinks, extractImages, extractForms, extractScripts, extractStylesheets, extractContent, extractUx } from './extractors.js';
+import { extractMeta, extractHeadings, extractLinks, extractImages, extractForms, extractScripts, extractStylesheets, extractContent, extractUx, extractEcommerce } from './extractors.js';
 import { captureSiteFiles, type RobotsHandle } from './site-files.js';
+import { parseEcommerceObservation } from './ecommerce.js';
 import { captureSiteSecurity } from './site-security.js';
 
 // ─── Types ───────────────────────────────────────────────
@@ -741,6 +742,7 @@ async function captureObservations(
   await runExtractor('stylesheets', ObservationType.STYLESHEETS, () => extractStylesheets(page));
   await runExtractor('content', ObservationType.CONTENT, () => extractContent(page));
   await runExtractor('ux', ObservationType.UX, () => extractUx(page));
+  await runExtractor('ecommerce', ObservationType.ECOMMERCE, async () => parseEcommerceObservation(await extractEcommerce(page), page.url()));
 
   // Network requests
   if (networkRecords.length > 0) {

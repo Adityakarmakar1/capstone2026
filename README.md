@@ -1,6 +1,6 @@
 # SiteIQ — Scan. Understand. Fix. Validate.
 
-A comprehensive website scanning and auditing platform that crawls sites, captures evidence, and analyzes for SEO, accessibility, performance, security, UX, and content issues.
+A comprehensive website scanning and auditing platform that crawls sites, captures evidence, and analyzes for SEO, accessibility, performance, security, UX, content, and e-commerce issues (48 rules; e-commerce checks only run when commerce is detected).
 
 ## Quick Start
 
@@ -70,7 +70,7 @@ apps/worker (separate process)
 - [x] Phase 3 — Cybersecurity Engine (TLS, transport, headers, cookies, OWASP mapping, scope report)
 - [x] Phase 7 — Validation + Before/After (fingerprint comparison of two completed scans: resolved/new/persisting/escalated, score deltas, comparability warnings, persisted history)
 - [x] Phase 4 — AI intelligence (evidence-only finding explanations via OpenAI-compatible adapter, schema-validated, AIRun traces; live calls need your own `SITEIQ_AI_API_KEY` — see `.env.example`)
-- [ ] Phase 5 — E-commerce intelligence (not built)
+- [x] Phase 5 — E-commerce intelligence (commerce detection gating, product structured-data/price/availability/rating checks, trust/policy links, insecure checkout; non-commerce sites get no e-commerce findings or score category)
 - [ ] Phase 6 — GitHub developer agent (not built)
 - [x] Phase 8 — REST API + API keys (email/password JWT auth, hashed scoped revocable API keys, idempotent scan creation)
 - [ ] Phase 9 — Browser extension / SDK (not built)

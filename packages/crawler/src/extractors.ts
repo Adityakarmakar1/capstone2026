@@ -315,3 +315,65 @@ export async function extractUx(page: PlaywrightPage) {
     };
   });
 }
+
+// ─── E-commerce raw signals (Phase 5) ───────────────────
+
+/**
+ * Bounded raw commerce inputs for parseEcommerceObservation(). The raw
+ * visible text is transient — only the parsed structured payload is stored.
+ */
+export async function extractEcommerce(page: PlaywrightPage) {
+  return page.evaluate(() => {
+    const jsonLdTexts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'))
+      .slice(0, 20)
+      .map((s) => (s.textContent || '').slice(0, 50_000));
+
+    const microdataProducts = Array.from(
+      document.querySelectorAll('[itemscope][itemtype*="schema.org/Product"]')
+    ).slice(0, 10).map((scope) => {
+      const prop = (name: string) => {
+        const el = scope.querySelector(`[itemprop="${name}"]`);
+        if (!el) return null;
+        return el.getAttribute('content') || el.getAttribute('href') || (el.textContent || '').trim().slice(0, 200) || null;
+      };
+      const availabilityEl = scope.querySelector('[itemprop="availability"]');
+      return {
+        name: prop('name'),
+        price: prop('price'),
+        priceCurrency: prop('priceCurrency'),
+        availability: availabilityEl?.getAttribute('href') || availabilityEl?.getAttribute('content') || prop('availability'),
+        image: prop('image'),
+        description: prop('description'),
+        ratingValue: prop('ratingValue'),
+        reviewCount: prop('reviewCount'),
+      };
+    });
+
+    const metaContent = (selector: string) =>
+      document.querySelector(selector)?.getAttribute('content') || null;
+
+    const links = Array.from(document.querySelectorAll('a[href]')).slice(0, 500).map((a) => ({
+      href: (a as HTMLAnchorElement).href,
+      text: (a.textContent || '').trim().slice(0, 120),
+    }));
+
+    const buttons = Array.from(
+      document.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]')
+    ).slice(0, 200).map((el) =>
+      ((el as HTMLInputElement).value || el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 120)
+    );
+
+    return {
+      jsonLdTexts,
+      microdataProducts,
+      meta: {
+        ogType: metaContent('meta[property="og:type"]'),
+        productPriceAmount: metaContent('meta[property="product:price:amount"], meta[property="og:price:amount"]'),
+        productPriceCurrency: metaContent('meta[property="product:price:currency"], meta[property="og:price:currency"]'),
+      },
+      links,
+      buttons,
+      bodyText: (document.body?.innerText || '').slice(0, 100_000),
+    };
+  });
+}

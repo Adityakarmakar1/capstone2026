@@ -115,7 +115,7 @@ siteiq/
 │   ├── shared/     Zod schemas, enums, config, utilities
 │   ├── db/         Mongoose models + seed
 │   ├── crawler/    Playwright crawler engine
-│   └── analyzers/  Analyzer rules (SEO/security/performance/a11y/UX/content)
+│   └── analyzers/  Analyzer rules (SEO/security/performance/a11y/UX/content/e-commerce; 48 rules)
 ├── siteiq-fixtures/ Test HTTP servers with planted issues
 └── docs/
     └── crawler.md  Crawler architecture reference
@@ -123,7 +123,7 @@ siteiq/
 
 ## Observation Types (stored per page)
 
-`meta` · `headings` · `links` · `images` · `forms` · `scripts` · `stylesheets` · `response_headers` · `network_requests` · `cookies` · `accessibility` · `console` · `content` · `ux` · site-level `robots_txt` · `sitemap` · `tls` · `transport` · `external_metrics` (opt-in)
+`meta` · `headings` · `links` · `images` · `forms` · `scripts` · `stylesheets` · `response_headers` · `network_requests` · `cookies` · `accessibility` · `console` · `content` · `ux` · `ecommerce` · site-level `robots_txt` · `sitemap` · `tls` · `transport` · `external_metrics` (opt-in)
 
 All analyzers in Phase 2+ re-run against stored observations — **no re-crawl required**.
 
@@ -136,7 +136,7 @@ All analyzers in Phase 2+ re-run against stored observations — **no re-crawl r
 | **2** ✅ | Core analysis: SEO, UX, accessibility, content, performance rules; optional PageSpeed/CrUX |
 | **3** ✅ | Cybersecurity: TLS, transport, headers, cookies, OWASP mapping, scope report |
 | **4** ✅ | AI intelligence (evidence-only explanations, AIRun traces; needs own `SITEIQ_AI_API_KEY`) |
-| 5 | E-commerce intelligence |
+| **5** ✅ | E-commerce intelligence (detection-gated product/price/availability/rating/trust checks) |
 | 6 | GitHub developer agent |
 | **7** ✅ | Validation + before/after comparison (fingerprint diff, verdict, warnings) |
 | **8** ✅ | REST API + API keys (JWT auth, hashed scoped keys, idempotency) |
@@ -179,3 +179,16 @@ revoked (revoked keys fail immediately). Send via `X-API-Key` header
 (or `Authorization: Bearer`). Keys cannot manage other keys — that
 needs a logged-in session. Scan creation accepts an `Idempotency-Key`
 header for safe retries.
+
+## E-commerce checks (Phase 5)
+
+The crawler stores an `ecommerce` observation per page: Product structured
+data (JSON-LD incl. `@graph`, microdata), offers, ratings, visible prices,
+buy actions, cart/checkout/policy links — structured fields only, no page
+text. Rules are detection-gated: product rules run only on product-like
+pages (Product schema, `og:type=product`, add-to-cart + price, product URL
++ price) and site rules only when commerce is detected in the scan. A
+non-commerce site gets zero e-commerce findings and no e-commerce score
+category. Read-only: checkout is observed, never submitted. Fixtures:
+`startEcommerceIssues`, `startEcommerceClean`, `startNonCommerceBlog` in
+`siteiq-fixtures`.

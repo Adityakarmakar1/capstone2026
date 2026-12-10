@@ -91,4 +91,29 @@ export const expectations: Expectation[] = [
     evidencePattern: '"hasLabel":false',
     description: 'Form inputs without associated labels',
   },
+
+  // ── ecommerce-issues (Phase 5) ────────────────────────
+  {
+    fixture: 'ecommerce-issues',
+    ruleId: 'ecommerce.product-schema.missing',
+    severity: 'medium',
+    evidencePattern: 'add-to-cart',
+    description: 'Product-like page without Product structured data',
+  },
+  {
+    fixture: 'ecommerce-issues',
+    ruleId: 'ecommerce.checkout.insecure',
+    severity: 'high',
+    evidencePattern: 'http://example.com/checkout',
+    description: 'Checkout link over plain HTTP',
+  },
+  {
+    fixture: 'ecommerce-issues',
+    ruleId: 'ecommerce.policy-links.missing',
+    severity: 'low',
+    evidencePattern: 'shipping/delivery policy',
+    description: 'No shipping/returns policy links on commerce site',
+  },
+  // ecommerce-clean and non-commerce-blog must produce ZERO
+  // e-commerce findings (asserted in analyzer tests).
 ];

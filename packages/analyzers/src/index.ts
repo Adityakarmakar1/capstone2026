@@ -21,8 +21,10 @@ import { performanceRules } from './rules/performance.js';
 import { accessibilityRules } from './rules/accessibility.js';
 import { contentRules } from './rules/content.js';
 import { uxRules } from './rules/ux.js';
+import { ecommerceRules, scanHasCommerce } from './rules/ecommerce.js';
+import { Category } from '@siteiq/shared';
 
-export { computeScores, SEVERITY_WEIGHTS, CORE_CATEGORIES } from './scoring.js';
+export { computeScores, SEVERITY_WEIGHTS, CORE_CATEGORIES, CONDITIONAL_CATEGORIES } from './scoring.js';
 export { compareScans, comparisonRejectionReasons, type ComparisonInput } from './comparison.js';
 export { seoRules } from './rules/seo.js';
 export { securityRules } from './rules/security.js';
@@ -30,6 +32,7 @@ export { performanceRules } from './rules/performance.js';
 export { accessibilityRules } from './rules/accessibility.js';
 export { contentRules } from './rules/content.js';
 export { uxRules } from './rules/ux.js';
+export { ecommerceRules, scanHasCommerce } from './rules/ecommerce.js';
 
 export interface AnalysisOutput {
   findings: FindingDTO[];
@@ -100,7 +103,9 @@ export class AnalyzerRegistry {
       ignoredByFingerprint
     );
 
-    const scores = computeScores(findings, ctx.pages.length);
+    const scores = computeScores(findings, ctx.pages.length, {
+      applicableCategories: scanHasCommerce(ctx) ? [Category.ECOMMERCE] : [],
+    });
 
     return { findings, scores, analyzerVersion };
   }
@@ -178,6 +183,7 @@ export function createDefaultRegistry(): AnalyzerRegistry {
   reg.registerMany(accessibilityRules);
   reg.registerMany(contentRules);
   reg.registerMany(uxRules);
+  reg.registerMany(ecommerceRules);
   return reg;
 }
 

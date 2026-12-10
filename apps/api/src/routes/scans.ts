@@ -240,6 +240,12 @@ router.get('/:id', async (req: Request, res: Response) => {
     .sort({ createdAt: -1 })
     .lean();
   const externalMetrics = externalObs ? (externalObs.payload as Record<string, unknown>) : null;
+  const ecommerceObs = observationTypes.includes('ecommerce')
+    ? await PageObservation.find({ scanId: scan._id, type: 'ecommerce' }).select('payload').lean()
+    : [];
+  const commerceDetected = ecommerceObs.some(
+    (o) => (o.payload as any)?.detection?.commerceDetected === true
+  );
   const checksRun: string[] = [];
   const has = (type: string) => observationTypes.includes(type);
   if (has('meta')) checksRun.push('SEO metadata, headings, links, sitemap');
@@ -250,14 +256,22 @@ router.get('/:id', async (req: Request, res: Response) => {
   if (has('response_headers')) checksRun.push('Security headers, CSP, cookies, mixed content, forms, SRI');
   if (has('tls')) checksRun.push('TLS certificate and protocol');
   if (has('transport')) checksRun.push('HTTP to HTTPS transport redirect');
+  if (commerceDetected) checksRun.push('E-commerce (product structured data, price/availability consistency, trust/policy links, checkout transport)');
   if (externalMetrics && !externalMetrics.error) checksRun.push('External lab/field metrics (PageSpeed Insights / CrUX)');
   const checksNotRun = [
     { check: 'Authenticated assessment', reason: 'Only external mode is available; no authorized account connected.' },
     { check: 'Repository assessment', reason: 'No GitHub repository connected.' },
-    { check: 'AI explanation', reason: 'Phase 4 not built; findings carry deterministic remediation only.' },
-    { check: 'E-commerce analysis', reason: 'Phase 5 not built.' },
+    { check: 'AI explanation', reason: 'Available on demand per finding (Phase 4); not run automatically during the scan.' },
     { check: 'Before/after validation', reason: 'Available by comparing two completed scans of this project (Phase 7); manual fixed status alone is not re-observation.' },
   ];
+  if (!commerceDetected) {
+    checksNotRun.push({
+      check: 'E-commerce analysis',
+      reason: has('ecommerce')
+        ? 'Not applicable: no commerce signals detected in this scan.'
+        : 'Not captured for this scan (older scan without e-commerce observation).',
+    });
+  }
   if (!externalMetrics) {
     checksNotRun.push({
       check: 'External lab/field metrics',
