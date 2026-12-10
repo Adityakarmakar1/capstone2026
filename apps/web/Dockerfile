@@ -15,11 +15,13 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/extension/package.json apps/extension/
 COPY apps/worker/package.json apps/worker/
 COPY packages/analyzers/package.json packages/analyzers/
 COPY packages/crawler/package.json packages/crawler/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
+COPY packages/sdk/package.json packages/sdk/
 COPY siteiq-fixtures/package.json siteiq-fixtures/
 RUN pnpm install --frozen-lockfile
 

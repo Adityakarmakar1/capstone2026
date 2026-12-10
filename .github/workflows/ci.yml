@@ -43,9 +43,11 @@ jobs:
           pnpm --filter @siteiq/crawler run test
           pnpm --filter @siteiq/analyzers exec vitest run --exclude '**/golden.test.ts'
           pnpm --filter @siteiq/api run test
+          pnpm --filter @siteiq/sdk run test
+          pnpm --filter @siteiq/extension run test
           node --test scripts/__tests__/quality-gate.test.mjs
 
-      - name: Build (packages, API, worker, web)
+      - name: Build (packages, API, worker, web, extension)
         run: pnpm build
 
   golden:

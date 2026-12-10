@@ -47,6 +47,8 @@ apps/worker (separate process)
 | `apps/web` | React + Vite + Tailwind dashboard |
 | `apps/api` | Express API server |
 | `apps/worker` | BullMQ job runner |
+| `apps/extension` | Chrome MV3 extension (quick checks + full scan) |
+| `packages/sdk` | Typed TypeScript API client (`@siteiq/sdk`) |
 | `packages/shared` | Zod schemas, types, enums, config |
 | `packages/crawler` | Playwright crawler, SSRF guard |
 | `packages/db` | Mongoose models, seed scripts |
@@ -63,7 +65,7 @@ apps/worker (separate process)
 | `pnpm dev:web` | Start web dashboard only |
 | `pnpm test` | Run all tests (golden tests need MongoDB + Chromium; see below) |
 | `pnpm typecheck` | Typecheck all packages + web |
-| `pnpm build` | Build packages, API, worker, and web |
+| `pnpm build` | Build packages, API, worker, web, and extension |
 | `pnpm quality-gate` | Scan quality gate for CI (see DEVELOPMENT.md) |
 | `pnpm docker:up` | Start everything via Docker |
 
@@ -78,7 +80,7 @@ apps/worker (separate process)
 - [x] Phase 5 — E-commerce intelligence (commerce detection gating, product structured-data/price/availability/rating checks, trust/policy links, insecure checkout; non-commerce sites get no e-commerce findings or score category)
 - [x] Phase 6 — GitHub developer agent (connect a repo read-only via GitHub API, deterministic repo checks, website-finding → candidate source mapping, downloadable patch proposals; no auto-commit/PR — proposals are human-reviewed diffs)
 - [x] Phase 8 — REST API + API keys (email/password JWT auth, hashed scoped revocable API keys, idempotent scan creation)
-- [ ] Phase 9 — Browser extension / SDK (not built)
+- [x] Phase 9 — Browser extension / SDK (typed `@siteiq/sdk` client; Chrome MV3 extension with quick local checks + full current-tab scan; load unpacked — Web Store publishing not done)
 - [x] Phase 10 — CI/CD + production hardening (GitHub Actions CI: typecheck/tests/build, golden tests on real MongoDB+Chromium, Docker image builds; scan quality gate; hardened health/shutdown/errors. CD deploy pending a hosting decision — the app currently runs locally)
 
 ## CI & quality gate

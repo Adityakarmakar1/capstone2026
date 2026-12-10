@@ -154,7 +154,7 @@ All analyzers in Phase 2+ re-run against stored observations — **no re-crawl r
 | **6** ✅ | GitHub developer agent (read-only repo analysis + patch proposals) |
 | **7** ✅ | Validation + before/after comparison (fingerprint diff, verdict, warnings) |
 | **8** ✅ | REST API + API keys (JWT auth, hashed scoped keys, idempotency) |
-| 9 | Browser extension / SDK |
+| **9** ✅ | Browser extension / SDK (typed client + MV3 extension; store publishing not done) |
 | **10** ✅ | CI (GitHub Actions) + scan quality gate + hardening; CD deploy pending hosting decision |
 
 ## AI explanations (Phase 4)
@@ -284,3 +284,33 @@ title/meta placeholders, security-headers snippet). SiteIQ never
 commits, branches, or opens PRs — PR creation is explicitly not built;
 apply a proposal yourself with `git apply siteiq-<id>.patch` after
 review. Dependency CVE/GHSA advisories are not queried in this phase.
+
+## Browser extension / SDK (Phase 9)
+
+`packages/sdk` (`@siteiq/sdk`) is a zero-dependency typed client for
+the API: projects, scans (idempotency-key support), findings,
+comparisons, AI explanations, repository analysis, health, plus a
+`waitForScan` polling helper with timeout/abort. Errors map the API
+envelope to typed classes (`SiteIQAuthError`, `SiteIQNotFoundError`,
+`SiteIQValidationError`, `SiteIQRateLimitError`, `SiteIQTimeoutError`,
+`SiteIQNetworkError`). See `packages/sdk/README.md`. It is private to
+the monorepo (not published to npm).
+
+`apps/extension` is a Chrome MV3 thin client — no duplicate scanner.
+Quick local checks (title/meta/H1/alt/viewport/lang/canonical) run
+deterministically in the current tab and are labelled as not-a-scan;
+"Run full scan" creates a real scan of the current tab URL via the SDK
+and polls compact status/scores/findings, deep-linking to the
+dashboard for full evidence. Build with
+`pnpm --filter @siteiq/extension run build`, then load
+`apps/extension/dist` unpacked via `chrome://extensions` (Developer
+mode). Permissions are `activeTab`/`scripting`/`storage` only; API
+origin access is an optional host permission requested at runtime for
+the configured origin. Settings (API/dashboard URL, API key, project
+ID) live in `chrome.storage.local`, never synced. Chrome Web Store
+publishing is not done.
+
+With Phase 9, all 11 blueprint phases are implemented. Honest
+remaining gaps: CD deployment (hosting decision pending), GitHub PR
+creation from proposals (human-reviewed diffs only), extension store
+publishing, and authenticated assessment mode.

@@ -5,6 +5,7 @@
     { "path": "packages/db" },
     { "path": "packages/crawler" },
     { "path": "packages/analyzers" },
+    { "path": "packages/sdk" },
     { "path": "apps/api" },
     { "path": "apps/worker" }
   ]

@@ -1,0 +1,21 @@
+{
+  "name": "@siteiq/extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SiteIQ Chrome MV3 extension — quick local checks + full scan of the current tab (Phase 9).",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@siteiq/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
+  }
+}

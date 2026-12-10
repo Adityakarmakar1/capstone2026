@@ -1,0 +1,52 @@
+:root {
+  color-scheme: light dark;
+  --accent: #7c5cd6;
+  --pass: #1a7f37;
+  --warn: #b25e09;
+  --fail: #c0392b;
+}
+* { box-sizing: border-box; }
+body {
+  width: 360px;
+  margin: 0;
+  padding: 12px 14px 14px;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header { display: flex; align-items: center; gap: 8px; }
+header h1 { font-size: 16px; margin: 0; }
+h2 { font-size: 13px; margin: 14px 0 4px; }
+.tab-url {
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(124, 92, 214, 0.12);
+  word-break: break-all;
+}
+.hint { margin: 2px 0 6px; opacity: 0.75; font-size: 12px; }
+.checks, .findings { list-style: none; margin: 0; padding: 0; }
+.checks li {
+  display: flex; justify-content: space-between; gap: 10px;
+  padding: 3px 0; border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+}
+.checks .detail { opacity: 0.8; text-align: right; word-break: break-all; }
+.checks .pass { color: var(--pass); font-weight: 600; }
+.checks .warn { color: var(--warn); font-weight: 600; }
+.checks .fail { color: var(--fail); font-weight: 600; }
+button {
+  background: var(--accent); color: #fff; border: 0; border-radius: 6px;
+  padding: 7px 12px; font: inherit; cursor: pointer;
+}
+button:disabled { opacity: 0.55; cursor: default; }
+.status { min-height: 1.2em; margin: 6px 0 0; }
+.scores { font-weight: 600; margin: 6px 0 4px; }
+.findings li { padding: 2px 0; }
+.sev { font-weight: 700; text-transform: uppercase; font-size: 11px; }
+details { margin-top: 14px; }
+summary { cursor: pointer; font-weight: 600; }
+label { display: block; margin: 8px 0; }
+input {
+  display: block; width: 100%; margin-top: 3px; padding: 6px 8px;
+  border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 6px;
+  background: transparent; color: inherit; font: inherit;
+}
+a { color: var(--accent); }

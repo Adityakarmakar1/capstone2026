@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>SiteIQ</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon-32.png" alt="" width="24" height="24" />
+      <h1>SiteIQ</h1>
+    </header>
+
+    <p id="tab-url" class="tab-url" title="">Loading current tab…</p>
+
+    <section aria-labelledby="quick-heading">
+      <h2 id="quick-heading">Quick local checks</h2>
+      <p class="hint">
+        Deterministic DOM checks in this tab only — not a full SiteIQ scan.
+        Nothing leaves the browser for these.
+      </p>
+      <ul id="checks" class="checks"></ul>
+      <p id="checks-status" class="status"></p>
+    </section>
+
+    <section aria-labelledby="scan-heading">
+      <h2 id="scan-heading">Full scan</h2>
+      <button id="run-scan" type="button">Run full scan of this tab</button>
+      <p id="scan-status" class="status"></p>
+      <div id="scan-result" hidden>
+        <p id="scan-scores" class="scores"></p>
+        <ul id="scan-findings" class="findings"></ul>
+        <a id="dashboard-link" href="#" target="_blank" rel="noreferrer">
+          Open full evidence in the dashboard
+        </a>
+      </div>
+    </section>
+
+    <details id="settings">
+      <summary>Settings</summary>
+      <label>
+        API base URL
+        <input id="api-base-url" type="url" placeholder="http://localhost:4000" />
+      </label>
+      <label>
+        Dashboard URL
+        <input id="dashboard-url" type="url" placeholder="http://localhost:5173" />
+      </label>
+      <label>
+        API key (write scope, from Dashboard → API Keys)
+        <input id="api-key" type="password" autocomplete="off" placeholder="siq_live_…" />
+      </label>
+      <label>
+        Project ID
+        <input id="project-id" type="text" autocomplete="off" placeholder="Project id from the dashboard URL" />
+      </label>
+      <button id="save-settings" type="button">Save settings</button>
+      <p class="hint">
+        Stored in chrome.storage.local on this device only (never synced).
+        Saving asks Chrome for permission to contact your API origin only.
+      </p>
+      <p id="settings-status" class="status"></p>
+    </details>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

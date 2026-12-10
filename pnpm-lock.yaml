@@ -94,6 +94,22 @@ importers:
         specifier: ^2.0.0
         version: 2.1.9(@types/node@26.6.6)
 
+  apps/extension:
+    dependencies:
+      '@siteiq/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+    devDependencies:
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      typescript:
+        specifier: ^5.5.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.0.0
+        version: 2.1.9(@types/node@26.6.6)
+
   apps/web:
     dependencies:
       '@siteiq/shared':
@@ -251,6 +267,15 @@ importers:
       typescript:
         specifier: ^5.5.0
         version: 5.9.3
+
+  packages/sdk:
+    devDependencies:
+      typescript:
+        specifier: ^5.5.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.0.0
+        version: 2.1.9(@types/node@26.6.6)
 
   packages/shared:
     dependencies:
