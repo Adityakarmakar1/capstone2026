@@ -7,6 +7,8 @@ import {
   QueryStringPolicy,
   Severity,
   Category,
+  FindingStatus,
+  AnalysisStatus,
 } from './enums.js';
 
 // ─── Common ──────────────────────────────────────────────
@@ -109,11 +111,24 @@ export const scanStatsSchema = z.object({
 
 export type ScanStats = z.infer<typeof scanStatsSchema>;
 
+export const scanScoresSchema = z.object({
+  overall: z.number().min(0).max(100),
+  byCategory: z.record(z.number().min(0).max(100)).default({}),
+  countsBySeverity: z.record(z.number().int().min(0)).default({}),
+  totalFindings: z.number().int().min(0).default(0),
+});
+
+export type ScanScores = z.infer<typeof scanScoresSchema>;
+
 export const scanResponseSchema = z.object({
   id: z.string(),
   projectId: z.string(),
   targetUrl: z.string(),
   status: z.nativeEnum(ScanStatus),
+  analysisStatus: z.nativeEnum(AnalysisStatus).nullable().optional(),
+  analyzerVersion: z.string().nullable().optional(),
+  analyzedAt: z.string().nullable().optional(),
+  scores: scanScoresSchema.nullable().optional(),
   config: scanConfigSchema,
   scannerVersion: z.string(),
   errorCode: z.string().nullable().optional(),
@@ -141,10 +156,137 @@ export const pageResponseSchema = z.object({
   depth: z.number(),
   discoveredFrom: z.string().nullable().optional(),
   loadMs: z.number().nullable().optional(),
+  extractorErrors: z.array(z.object({
+    extractor: z.string(),
+    message: z.string(),
+  })).optional(),
   createdAt: z.string(),
 });
 
 export type PageResponse = z.infer<typeof pageResponseSchema>;
+
+// ─── Findings & Rule Contracts ──────────────────────────
+
+export const updateFindingSchema = z
+  .object({
+    status: z.nativeEnum(FindingStatus),
+    ignoreReason: z.string().max(500).trim().optional(),
+  })
+  .strict();
+
+export type UpdateFindingInput = z.infer<typeof updateFindingSchema>;
+
+export const findingsQuerySchema = z.object({
+  category: z.nativeEnum(Category).optional(),
+  severity: z.nativeEnum(Severity).optional(),
+  status: z.nativeEnum(FindingStatus).optional(),
+  ruleId: z.string().optional(),
+  search: z.string().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export interface FindingEvidence {
+  observationId?: string;
+  type?: ObservationType | string;
+  excerpt?: string;
+  selector?: string;
+  data?: Record<string, unknown>;
+}
+
+export interface FindingFix {
+  summary: string;
+  docsUrl?: string;
+  codeExample?: string;
+}
+
+export interface AffectedPageRef {
+  pageId: string;
+  url: string;
+  evidence?: FindingEvidence;
+}
+
+export interface RuleMetadata {
+  id: string;
+  name: string;
+  category: Category;
+  defaultSeverity: Severity;
+  rationale: string;
+  remediation: string;
+  docsUrl?: string;
+  codeExample?: string;
+}
+
+export interface ObservationRecord {
+  id: string;
+  pageId?: string | null;
+  scanId?: string | null;
+  type: ObservationType | string;
+  payload: Record<string, unknown>;
+  schemaVersion: number;
+}
+
+export interface PageContext {
+  id: string;
+  url: string;
+  finalUrl?: string | null;
+  statusCode?: number | null;
+  status: PageStatus | string;
+  errorCode?: string | null;
+  depth: number;
+  discoveredFrom?: string | null;
+  loadMs?: number | null;
+  observations: ObservationRecord[];
+}
+
+export interface RuleContext {
+  scanId: string;
+  projectId: string;
+  targetUrl: string;
+  pages: PageContext[];
+  siteObservations: ObservationRecord[];
+}
+
+export interface RuleFindingInput {
+  ruleId: string;
+  category: Category;
+  severity: Severity;
+  confidence: number;
+  title: string;
+  description: string;
+  evidence: FindingEvidence;
+  fix: FindingFix;
+  pageId?: string | null;
+  pageUrl?: string | null;
+  fingerprint: string;
+}
+
+export interface Rule {
+  metadata: RuleMetadata;
+  evaluate(ctx: RuleContext): Promise<RuleFindingInput[]> | RuleFindingInput[];
+}
+
+export interface Finding {
+  id?: string;
+  scanId: string;
+  projectId: string;
+  ruleId: string;
+  category: Category;
+  severity: Severity;
+  confidence: number;
+  title: string;
+  description: string;
+  evidence: FindingEvidence;
+  fix: FindingFix;
+  affectedPages: AffectedPageRef[];
+  affectedCount: number;
+  analyzerVersion: string;
+  status: FindingStatus;
+  ignoreReason?: string | null;
+  fingerprint: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
 
 // ─── Observation ─────────────────────────────────────────
 
@@ -183,25 +325,3 @@ export const healthResponseSchema = z.object({
 });
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
-
-// ─── Analyzer stub (Phase 2+ forward hook) ───────────────
-
-export interface Rule {
-  id: string;
-  category: Category;
-  severity: Severity;
-  name: string;
-  description: string;
-  run(observations: ObservationResponse[]): Promise<Finding[]>;
-}
-
-export interface Finding {
-  ruleId: string;
-  category: Category;
-  severity: Severity;
-  confidence: number;
-  message: string;
-  evidence: Record<string, unknown>;
-  pageId: string;
-  fingerprint: string;
-}

@@ -1,14 +1,27 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNow, format } from 'date-fns';
 import clsx from 'clsx';
-import { api, type Scan, type Page } from '../api.ts';
+import { api, type Page } from '../api.ts';
 import { StatusChip, ProgressRing, CopyButton, SkeletonRows, EmptyState } from '../components/UIKit.tsx';
 import { useToast } from '../components/Toast.tsx';
 
 const RUNNING_POLL_MS = 2000;
 const QUEUED_POLL_MS  = 3000;
+
+const CATEGORY_META = [
+  { id: 'seo',           label: 'SEO',           color: '#5B9CF2' },
+  { id: 'security',      label: 'Security',      color: '#F25C93' },
+  { id: 'performance',   label: 'Performance',   color: '#F5B800' },
+  { id: 'accessibility', label: 'Accessibility', color: '#3DBE94' },
+];
+
+function scoreColor(score: number): string {
+  if (score >= 85) return '#3DBE94';
+  if (score >= 60) return '#F5B800';
+  return '#EF4444';
+}
 
 export default function ScanDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -28,9 +41,11 @@ export default function ScanDetailPage() {
     queryKey: ['scan', id],
     queryFn: () => api.scans.get(id!),
     refetchInterval: (q) => {
-      const s = q.state.data?.data?.status;
-      if (!s || isTerminal(s)) return false;
-      return s === 'running' ? RUNNING_POLL_MS : QUEUED_POLL_MS;
+      const scan = q.state.data?.data;
+      if (!scan) return QUEUED_POLL_MS;
+      if (!isTerminal(scan.status)) return scan.status === 'running' ? RUNNING_POLL_MS : QUEUED_POLL_MS;
+      if (scan.analysisStatus === 'pending' || scan.analysisStatus === 'running') return RUNNING_POLL_MS;
+      return false;
     },
     enabled: !!id,
   });
@@ -54,6 +69,15 @@ export default function ScanDetailPage() {
     onError: (err: any) => toast(err.message || 'Cancel failed', 'error'),
   });
 
+  const { mutate: triggerAnalyze, isPending: analyzing } = useMutation({
+    mutationFn: () => api.scans.analyze(id!),
+    onSuccess: () => {
+      toast('Re-analysis queued (using stored observations)', 'success');
+      qc.invalidateQueries({ queryKey: ['scan', id] });
+    },
+    onError: (err: any) => toast(err.message || 'Analysis failed', 'error'),
+  });
+
   if (scanLoading) return <ScanDetailSkeleton />;
   if (!scan) return (
     <div className="max-w-4xl mx-auto px-4 py-8">
@@ -64,9 +88,9 @@ export default function ScanDetailPage() {
   const stats = scan.stats;
   const totalPages = (stats.pagesCrawled ?? 0) + (stats.pagesFailed ?? 0) + (stats.pagesSkipped ?? 0);
   const maxPages = scan.config.maxPages;
-  const elapsedMs = scan.startedAt
-    ? (scan.finishedAt ? new Date(scan.finishedAt).getTime() : Date.now()) - new Date(scan.startedAt).getTime()
-    : 0;
+  const scores = scan.scores;
+  const canAnalyze = scan.status === 'completed' || scan.status === 'canceled';
+  const analysisInFlight = scan.analysisStatus === 'pending' || scan.analysisStatus === 'running' || analyzing;
 
   return (
     <div className="max-w-6xl mx-auto px-4 md:px-8 py-8 space-y-6 animate-fade-in">
@@ -87,12 +111,22 @@ export default function ScanDetailPage() {
               {scan.cancelRequestedAt && scan.status === 'running' && (
                 <span className="chip bg-orange-100 text-orange-700">Canceling…</span>
               )}
+              {scan.analysisStatus && (
+                <span className={clsx(
+                  'chip',
+                  scan.analysisStatus === 'completed' && 'bg-brand-purple/10 text-brand-purple',
+                  (scan.analysisStatus === 'pending' || scan.analysisStatus === 'running') && 'bg-blue-100 text-blue-700',
+                  scan.analysisStatus === 'failed' && 'bg-red-100 text-red-700',
+                )}>
+                  Analysis: {scan.analysisStatus}
+                </span>
+              )}
             </div>
             <h1 className="text-xl font-bold text-text-primary mt-2 truncate">{scan.targetUrl}</h1>
             <div className="flex items-center gap-4 mt-2 flex-wrap">
               <CopyButton value={scan.id} label={`ID: ${scan.id.slice(0, 8)}…`} />
               <span className="text-xs text-text-muted">
-                v{scan.scannerVersion} · {scan.config.assessmentMode}
+                Crawler v{scan.scannerVersion}{scan.analyzerVersion ? ` · Analyzer v${scan.analyzerVersion}` : ''} · {scan.config.assessmentMode}
               </span>
               {scan.startedAt && (
                 <span className="text-xs text-text-muted">
@@ -102,16 +136,39 @@ export default function ScanDetailPage() {
             </div>
           </div>
 
-          {/* Cancel Button */}
-          {!isTerminal(scan.status) && !scan.cancelRequestedAt && (
-            <button
-              id="cancel-scan-btn"
-              className="btn-danger shrink-0"
-              onClick={() => setShowCancel(true)}
-            >
-              <StopIcon /> Cancel
-            </button>
-          )}
+          {/* Actions */}
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {canAnalyze && (
+              <>
+                <button
+                  id="reanalyze-btn"
+                  className="btn-secondary"
+                  disabled={analysisInFlight}
+                  onClick={() => triggerAnalyze()}
+                  title="Run rules against stored observations without re-crawling"
+                >
+                  {analysisInFlight ? 'Analyzing…' : 'Re-analyze'}
+                </button>
+                <Link
+                  id="view-findings-btn"
+                  to={`/scans/${scan.id}/findings`}
+                  className="btn-primary"
+                >
+                  View Findings{scores ? ` (${scores.totalFindings})` : ''}
+                </Link>
+              </>
+            )}
+
+            {!isTerminal(scan.status) && !scan.cancelRequestedAt && (
+              <button
+                id="cancel-scan-btn"
+                className="btn-danger"
+                onClick={() => setShowCancel(true)}
+              >
+                <StopIcon /> Cancel
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Error banner */}
@@ -122,9 +179,75 @@ export default function ScanDetailPage() {
         )}
       </div>
 
+      {/* ── Site Overview & Score Rings ── */}
+      {canAnalyze && (
+        <div className="card space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-text-secondary">Site Audit Overview</h2>
+              <p className="text-xs text-text-muted mt-0.5">
+                {scores
+                  ? 'Weighted 0–100 health scores normalized by crawled page count. Click any category to filter findings.'
+                  : analysisInFlight
+                    ? 'Running analyzer rules against stored observations…'
+                    : 'No analysis results yet. Click Re-analyze to evaluate stored observations.'}
+              </p>
+            </div>
+            {scores && (
+              <div className="flex items-center gap-2 text-xs">
+                {(['critical', 'high', 'medium', 'low', 'info'] as const).map((sev) => {
+                  const count = scores.countsBySeverity?.[sev] ?? 0;
+                  if (count === 0) return null;
+                  return <SeverityPill key={sev} severity={sev} count={count} />;
+                })}
+              </div>
+            )}
+          </div>
+
+          {scores ? (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
+              {/* Overall score */}
+              <button
+                type="button"
+                onClick={() => navigate(`/scans/${scan.id}/findings`)}
+                className="rounded-2xl border border-border bg-surface-muted/60 p-4 flex flex-col items-center justify-center gap-2 hover:border-brand-pink transition-colors"
+              >
+                <div className="relative flex items-center justify-center">
+                  <ProgressRing value={scores.overall} max={100} size={76} strokeWidth={7} color={scoreColor(scores.overall)} />
+                  <span className="absolute text-lg font-bold text-text-primary">{scores.overall}</span>
+                </div>
+                <span className="text-xs font-semibold text-text-primary">Overall</span>
+              </button>
+
+              {/* Category scores */}
+              {CATEGORY_META.map((cat) => {
+                const val = scores.byCategory?.[cat.id] ?? 100;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => navigate(`/scans/${scan.id}/findings?category=${cat.id}`)}
+                    className="rounded-2xl border border-border bg-white p-4 flex flex-col items-center justify-center gap-2 hover:border-brand-pink transition-colors"
+                  >
+                    <div className="relative flex items-center justify-center">
+                      <ProgressRing value={val} max={100} size={68} strokeWidth={6} color={cat.color} />
+                      <span className="absolute text-base font-bold text-text-primary">{val}</span>
+                    </div>
+                    <span className="text-xs font-medium text-text-secondary">{cat.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : analysisInFlight ? (
+            <div className="grid grid-cols-5 gap-4">
+              {[...Array(5)].map((_, i) => <div key={i} className="skeleton h-28" />)}
+            </div>
+          ) : null}
+        </div>
+      )}
+
       {/* ── Progress Row ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {/* Progress ring + crawled */}
         <div className="card flex items-center gap-4 col-span-2 md:col-span-1">
           <ProgressRing
             value={stats.pagesCrawled}
@@ -181,7 +304,6 @@ export default function ScanDetailPage() {
         <div className="flex flex-wrap items-center gap-3 mb-5">
           <h2 className="text-sm font-semibold text-text-secondary flex-1">Crawled Pages</h2>
 
-          {/* Search */}
           <input
             id="pages-search"
             type="search"
@@ -192,7 +314,6 @@ export default function ScanDetailPage() {
             aria-label="Filter pages by URL"
           />
 
-          {/* Status filter */}
           <select
             id="pages-status-filter"
             className="input !w-36"
@@ -235,7 +356,6 @@ export default function ScanDetailPage() {
           </div>
         )}
 
-        {/* Pagination */}
         {pagesData?.pagination && pagesData.pagination.totalPages > 1 && (
           <div className="flex items-center justify-between mt-5 text-sm text-text-muted">
             <span>{pagesData.pagination.total} total pages</span>
@@ -283,6 +403,21 @@ export default function ScanDetailPage() {
 
 // ── Sub-components ───────────────────────────────────────
 
+function SeverityPill({ severity, count }: { severity: string; count: number }) {
+  const styles: Record<string, string> = {
+    critical: 'bg-red-600 text-white',
+    high: 'bg-red-100 text-red-700',
+    medium: 'bg-yellow-100 text-yellow-800',
+    low: 'bg-blue-100 text-blue-700',
+    info: 'bg-gray-100 text-gray-700',
+  };
+  return (
+    <span className={clsx('chip capitalize', styles[severity] || 'bg-gray-100 text-gray-700')}>
+      {severity}: {count}
+    </span>
+  );
+}
+
 function PageRow({ page }: { page: Page }) {
   const statusColors: Record<string, string> = {
     ok: 'text-brand-green',
@@ -304,6 +439,11 @@ function PageRow({ page }: { page: Page }) {
           )}
           {page.errorCode && (
             <span className="text-[10px] text-red-500 font-mono">{page.errorCode}</span>
+          )}
+          {page.extractorErrors && page.extractorErrors.length > 0 && (
+            <span className="text-[10px] text-brand-orange font-mono">
+              {page.extractorErrors.length} extractor warning(s)
+            </span>
           )}
         </div>
       </td>

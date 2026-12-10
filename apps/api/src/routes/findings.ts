@@ -1,0 +1,91 @@
+import { Router, type Request, type Response } from 'express';
+import { Finding, Project, Scan, type IFinding } from '@siteiq/db';
+import type { Types } from 'mongoose';
+import { FindingStatus, updateFindingSchema, type Finding as FindingDTO } from '@siteiq/shared';
+import { computeScores, registry } from '@siteiq/analyzers';
+import { validateBody } from '../middleware/validate.js';
+import logger from '../logger.js';
+
+type LeanFinding = IFinding & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
+
+export function toFindingDTO(f: LeanFinding) {
+  return {
+    id: f._id.toString(),
+    scanId: f.scanId.toString(),
+    projectId: f.projectId.toString(),
+    ruleId: f.ruleId,
+    category: f.category,
+    severity: f.severity,
+    confidence: f.confidence,
+    title: f.title,
+    description: f.description,
+    evidence: f.evidence,
+    fix: f.fix,
+    affectedPages: f.affectedPages ?? [],
+    affectedCount: f.affectedCount ?? 1,
+    analyzerVersion: f.analyzerVersion,
+    status: f.status,
+    ignoreReason: f.ignoreReason ?? null,
+    fingerprint: f.fingerprint,
+    createdAt: f.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    updatedAt: f.updatedAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
+
+const router: Router = Router();
+
+/**
+ * PATCH /api/v1/findings/:id
+ * Update finding status (open | fixed | ignored) and optional ignoreReason.
+ * Recomputes scan scores immediately so score rings reflect suppressed/fixed items.
+ */
+router.patch('/:id', validateBody(updateFindingSchema), async (req: Request, res: Response) => {
+  const userId = (req as any).user.id;
+  const { status, ignoreReason } = req.body as { status: FindingStatus; ignoreReason?: string };
+
+  const finding = await Finding.findById(req.params.id);
+  if (!finding) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Finding not found' } });
+    return;
+  }
+
+  const project = await Project.findOne({ _id: finding.projectId, userId }).lean();
+  if (!project) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Finding not found' } });
+    return;
+  }
+
+  finding.status = status;
+  finding.ignoreReason = status === FindingStatus.IGNORED ? (ignoreReason ?? finding.ignoreReason ?? null) : null;
+  await finding.save();
+
+  // Recompute scan scores using updated finding statuses
+  const [scan, allFindings] = await Promise.all([
+    Scan.findById(finding.scanId).select('stats').lean(),
+    Finding.find({ scanId: finding.scanId }).lean<LeanFinding[]>(),
+  ]);
+
+  const totalPages = scan?.stats?.pagesCrawled || 1;
+  const scores = computeScores(allFindings as unknown as FindingDTO[], totalPages);
+  await Scan.findByIdAndUpdate(finding.scanId, { scores });
+
+  logger.info({ findingId: finding._id.toString(), status }, 'finding.status_updated');
+
+  res.json({
+    data: toFindingDTO(finding as unknown as LeanFinding),
+    scores,
+  });
+});
+
+export const rulesRouter: Router = Router();
+
+/**
+ * GET /api/v1/rules
+ * List all registered analyzer rules and their metadata.
+ */
+rulesRouter.get('/', (_req: Request, res: Response) => {
+  const rules = registry.getAllRuleMetadata();
+  res.json({ data: rules, total: rules.length });
+});
+
+export default router;

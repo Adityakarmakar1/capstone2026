@@ -1,6 +1,13 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 
-type ApiResponse<T> = { data: T; pagination?: { page: number; limit: number; total: number; totalPages: number } };
+type ApiResponse<T> = {
+  data: T;
+  pagination?: { page: number; limit: number; total: number; totalPages: number };
+};
+
+type FindingsResponse = ApiResponse<Finding[]> & {
+  summary: FindingsSummary;
+};
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -12,7 +19,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return json;
 }
 
-// ─── Projects ───────────────────────────────────────────
+// ─── API Client ──────────────────────────────────────────
 
 export const api = {
   projects: {
@@ -20,6 +27,7 @@ export const api = {
     get: (id: string) => request<ApiResponse<Project>>(`/api/v1/projects/${id}`),
     create: (body: { name: string; rootUrl: string }) =>
       request<ApiResponse<Project>>('/api/v1/projects', { method: 'POST', body: JSON.stringify(body) }),
+    scans: (projectId: string) => request<ApiResponse<Scan[]>>(`/api/v1/projects/${projectId}/scans`),
   },
   scans: {
     create: (projectId: string, body?: { targetUrl?: string; config?: Record<string, unknown> }) =>
@@ -29,6 +37,8 @@ export const api = {
       }),
     get: (id: string) => request<ApiResponse<Scan>>(`/api/v1/scans/${id}`),
     cancel: (id: string) => request<ApiResponse<{ scanId: string }>>(`/api/v1/scans/${id}/cancel`, { method: 'POST' }),
+    analyze: (id: string) =>
+      request<ApiResponse<{ scanId: string; analysisStatus: string }>>(`/api/v1/scans/${id}/analyze`, { method: 'POST' }),
     pages: (id: string, params?: { page?: number; limit?: number; status?: string; search?: string }) => {
       const qs = new URLSearchParams();
       if (params?.page) qs.set('page', String(params.page));
@@ -37,11 +47,34 @@ export const api = {
       if (params?.search) qs.set('search', params.search);
       return request<ApiResponse<Page[]>>(`/api/v1/scans/${id}/pages?${qs}`);
     },
+    findings: (
+      id: string,
+      params?: { page?: number; limit?: number; category?: string; severity?: string; status?: string; search?: string }
+    ) => {
+      const qs = new URLSearchParams();
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      if (params?.category) qs.set('category', params.category);
+      if (params?.severity) qs.set('severity', params.severity);
+      if (params?.status) qs.set('status', params.status);
+      if (params?.search) qs.set('search', params.search);
+      return request<FindingsResponse>(`/api/v1/scans/${id}/findings?${qs}`);
+    },
+  },
+  findings: {
+    update: (id: string, body: { status: 'open' | 'fixed' | 'ignored'; ignoreReason?: string }) =>
+      request<{ data: Finding; scores: ScanScores }>(`/api/v1/findings/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+  },
+  rules: {
+    list: () => request<ApiResponse<RuleMetadata[]>>('/api/v1/rules'),
   },
   health: () => request<Health>('/health'),
 };
 
-// ─── Types mirrored from @siteiq/shared ─────────────────
+// ─── Types ───────────────────────────────────────────────
 
 export interface Project {
   id: string;
@@ -74,11 +107,22 @@ export interface ScanStats {
   events: { type: string; message: string; timestamp: string }[];
 }
 
+export interface ScanScores {
+  overall: number;
+  byCategory: Record<string, number>;
+  countsBySeverity: Record<string, number>;
+  totalFindings: number;
+}
+
 export interface Scan {
   id: string;
   projectId: string;
   targetUrl: string;
   status: 'queued' | 'running' | 'completed' | 'failed' | 'canceled';
+  analysisStatus?: 'pending' | 'running' | 'completed' | 'failed' | null;
+  analyzerVersion?: string | null;
+  analyzedAt?: string | null;
+  scores?: ScanScores | null;
   config: ScanConfig;
   scannerVersion: string;
   errorCode: string | null;
@@ -102,7 +146,71 @@ export interface Page {
   depth: number;
   discoveredFrom: string | null;
   loadMs: number | null;
+  extractorErrors?: { extractor: string; message: string }[];
   createdAt: string;
+}
+
+export interface FindingEvidence {
+  observationId?: string;
+  type?: string;
+  excerpt?: string;
+  selector?: string;
+  data?: Record<string, unknown>;
+}
+
+export interface FindingFix {
+  summary: string;
+  docsUrl?: string;
+  codeExample?: string;
+}
+
+export interface AffectedPageRef {
+  pageId: string;
+  url: string;
+  evidence?: FindingEvidence;
+}
+
+export interface Finding {
+  id: string;
+  scanId: string;
+  projectId: string;
+  ruleId: string;
+  category: 'seo' | 'accessibility' | 'performance' | 'security' | 'ux' | 'ecommerce';
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'info';
+  confidence: number;
+  title: string;
+  description: string;
+  evidence: FindingEvidence;
+  fix: FindingFix;
+  affectedPages: AffectedPageRef[];
+  affectedCount: number;
+  analyzerVersion: string;
+  status: 'open' | 'fixed' | 'ignored';
+  ignoreReason: string | null;
+  fingerprint: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FindingsSummary {
+  scores: ScanScores | null;
+  analysisStatus: string | null;
+  analyzerVersion: string | null;
+  analyzedAt: string | null;
+  countsByCategory: Record<string, number>;
+  countsBySeverity: Record<string, number>;
+  countsByStatus: Record<string, number>;
+}
+
+export interface RuleMetadata {
+  id: string;
+  name: string;
+  category: string;
+  defaultSeverity: string;
+  rationale: string;
+  remediation: string;
+  docsUrl?: string;
+  codeExample?: string;
 }
 
 export interface Health {

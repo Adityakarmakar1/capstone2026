@@ -17,7 +17,8 @@
     "dotenv": "^16.4.0",
     "@siteiq/shared": "workspace:*",
     "@siteiq/db": "workspace:*",
-    "@siteiq/crawler": "workspace:*"
+    "@siteiq/crawler": "workspace:*",
+    "@siteiq/analyzers": "workspace:*"
   },
   "devDependencies": {
     "tsx": "^4.16.0",

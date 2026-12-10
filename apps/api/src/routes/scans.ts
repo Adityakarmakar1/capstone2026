@@ -1,29 +1,41 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { Queue } from 'bullmq';
-import { Project, Scan, Page, PageObservation, type IPage } from '@siteiq/db';
+import { Project, Scan, Page, Finding, type IPage, type IFinding } from '@siteiq/db';
 import type { Types } from 'mongoose';
-import { createScanSchema, scanConfigSchema, ScanStatus, AssessmentMode } from '@siteiq/shared';
+import {
+  createScanSchema,
+  scanConfigSchema,
+  findingsQuerySchema,
+  ScanStatus,
+  AnalysisStatus,
+  AssessmentMode,
+} from '@siteiq/shared';
+import { analyzeScan } from '@siteiq/analyzers';
 import { validateBody, validateQuery } from '../middleware/validate.js';
 import { validateURLWithDNS } from '@siteiq/crawler';
+import { toFindingDTO } from './findings.js';
 import logger, { createScanLogger } from '../logger.js';
 
 type LeanPage = IPage & { _id: Types.ObjectId; createdAt: Date };
-
+type LeanFinding = IFinding & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
 
 const router: Router = Router();
 export const projectScansRouter: Router = Router({ mergeParams: true });
 
-// BullMQ queue (shared with worker)
+// BullMQ queues (shared with worker)
 let scanQueue: Queue | null = null;
+let analyzeQueue: Queue | null = null;
 
 export function initScanQueue(redisUrl: string) {
   const url = new URL(redisUrl);
+  const connection = {
+    host: url.hostname,
+    port: parseInt(url.port || '6379'),
+  };
+
   scanQueue = new Queue('scans', {
-    connection: {
-      host: url.hostname,
-      port: parseInt(url.port || '6379'),
-    },
+    connection,
     defaultJobOptions: {
       attempts: 3,
       backoff: { type: 'exponential', delay: 2000 },
@@ -31,7 +43,47 @@ export function initScanQueue(redisUrl: string) {
       removeOnFail: 200,
     },
   });
+
+  analyzeQueue = new Queue('analyze', {
+    connection,
+    defaultJobOptions: {
+      attempts: 2,
+      backoff: { type: 'exponential', delay: 1000 },
+      removeOnComplete: 100,
+      removeOnFail: 200,
+    },
+  });
 }
+
+// ─── GET /api/v1/projects/:projectId/scans ───────────────
+
+projectScansRouter.get('/', async (req: Request, res: Response) => {
+  const userId = (req as any).user.id;
+  const { projectId } = req.params;
+
+  const project = await Project.findOne({ _id: projectId, userId }).lean();
+  if (!project) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found' } });
+    return;
+  }
+
+  const scans = await Scan.find({ projectId }).sort({ createdAt: -1 }).limit(50).lean();
+  res.json({
+    data: scans.map((s) => ({
+      id: s._id.toString(),
+      projectId: s.projectId.toString(),
+      targetUrl: s.targetUrl,
+      status: s.status,
+      analysisStatus: s.analysisStatus ?? null,
+      scores: s.scores ?? null,
+      stats: s.stats,
+      startedAt: s.startedAt?.toISOString() ?? null,
+      finishedAt: s.finishedAt?.toISOString() ?? null,
+      createdAt: (s as any).createdAt.toISOString(),
+    })),
+    total: scans.length,
+  });
+});
 
 // ─── POST /api/v1/projects/:projectId/scans ──────────────
 
@@ -148,6 +200,10 @@ router.get('/:id', async (req: Request, res: Response) => {
       projectId: scan.projectId.toString(),
       targetUrl: scan.targetUrl,
       status: scan.status,
+      analysisStatus: scan.analysisStatus ?? null,
+      analyzerVersion: scan.analyzerVersion ?? null,
+      analyzedAt: scan.analyzedAt?.toISOString() ?? null,
+      scores: scan.scores ?? null,
       config: scan.config,
       scannerVersion: scan.scannerVersion,
       errorCode: scan.errorCode,
@@ -242,8 +298,126 @@ router.get('/:id/pages', validateQuery(pagesQuerySchema), async (req: Request, r
       depth: p.depth,
       discoveredFrom: p.discoveredFrom,
       loadMs: p.loadMs,
+      extractorErrors: p.extractorErrors ?? [],
       createdAt: (p as any).createdAt.toISOString(),
     })),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  });
+});
+
+// ─── POST /api/v1/scans/:id/analyze ──────────────────────
+
+router.post('/:id/analyze', async (req: Request, res: Response) => {
+  const userId = (req as any).user.id;
+
+  const scan = await Scan.findById(req.params.id);
+  if (!scan) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Scan not found' } });
+    return;
+  }
+
+  const project = await Project.findOne({ _id: scan.projectId, userId }).lean();
+  if (!project) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Scan not found' } });
+    return;
+  }
+
+  if (scan.status === ScanStatus.QUEUED || scan.status === ScanStatus.RUNNING) {
+    res.status(409).json({
+      error: { code: 'SCAN_NOT_READY', message: `Cannot analyze scan while status is '${scan.status}'.` },
+    });
+    return;
+  }
+
+  scan.analysisStatus = AnalysisStatus.PENDING;
+  await scan.save();
+
+  if (analyzeQueue) {
+    await analyzeQueue.add(
+      'analyze',
+      { scanId: scan._id.toString(), projectId: scan.projectId.toString() },
+      { jobId: `analyze-${scan._id.toString()}-${Date.now()}` }
+    );
+  } else {
+    await analyzeScan(scan._id.toString());
+  }
+
+  createScanLogger(scan._id.toString(), scan.projectId.toString()).info('analyze.requested');
+  res.status(202).json({
+    data: { scanId: scan._id.toString(), analysisStatus: AnalysisStatus.PENDING },
+  });
+});
+
+// ─── GET /api/v1/scans/:id/findings ──────────────────────
+
+router.get('/:id/findings', validateQuery(findingsQuerySchema), async (req: Request, res: Response) => {
+  const userId = (req as any).user.id;
+  const { category, severity, status, ruleId, search, page, limit } = (req as any).validatedQuery;
+
+  const scan = await Scan.findById(req.params.id).lean();
+  if (!scan) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Scan not found' } });
+    return;
+  }
+
+  const project = await Project.findOne({ _id: scan.projectId, userId }).lean();
+  if (!project) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Scan not found' } });
+    return;
+  }
+
+  const filter: Record<string, any> = { scanId: scan._id };
+  if (category) filter.category = category;
+  if (severity) filter.severity = severity;
+  if (status) filter.status = status;
+  if (ruleId) filter.ruleId = ruleId;
+  if (search) {
+    filter.$or = [
+      { title: { $regex: search, $options: 'i' } },
+      { description: { $regex: search, $options: 'i' } },
+      { ruleId: { $regex: search, $options: 'i' } },
+    ];
+  }
+
+  const skip = (page - 1) * limit;
+  const [findings, total, allScanFindings] = await Promise.all([
+    Finding.find(filter)
+      .sort({ affectedCount: -1, createdAt: 1 })
+      .skip(skip)
+      .limit(limit)
+      .lean<LeanFinding[]>(),
+    Finding.countDocuments(filter),
+    Finding.find({ scanId: scan._id }).select('category severity status').lean(),
+  ]);
+
+  const countsByCategory: Record<string, number> = {};
+  const countsBySeverity: Record<string, number> = {};
+  const countsByStatus: Record<string, number> = { open: 0, fixed: 0, ignored: 0 };
+
+  for (const item of allScanFindings) {
+    countsByStatus[item.status] = (countsByStatus[item.status] ?? 0) + 1;
+    if (item.status === 'open') {
+      countsByCategory[item.category] = (countsByCategory[item.category] ?? 0) + 1;
+      countsBySeverity[item.severity] = (countsBySeverity[item.severity] ?? 0) + 1;
+    }
+  }
+
+  res.json({
+    data: findings.map(toFindingDTO),
+    summary: {
+      scores: scan.scores ?? null,
+      analysisStatus: scan.analysisStatus ?? null,
+      analyzerVersion: scan.analyzerVersion ?? null,
+      analyzedAt: scan.analyzedAt?.toISOString() ?? null,
+      countsByCategory,
+      countsBySeverity,
+      countsByStatus,
+    },
     pagination: {
       page,
       limit,

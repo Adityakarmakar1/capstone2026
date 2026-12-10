@@ -5,10 +5,10 @@ dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)),
 dotenv.config();
 import { Worker, Queue, type Job } from 'bullmq';
 import pino from 'pino';
-import { connectDB } from '@siteiq/db';
-import { Scan, Project } from '@siteiq/db';
-import { ScanStatus } from '@siteiq/shared';
+import { connectDB, Scan, Project } from '@siteiq/db';
+import { AnalysisStatus, ScanStatus } from '@siteiq/shared';
 import { crawlSite } from '@siteiq/crawler';
+import { analyzeScan } from '@siteiq/analyzers';
 
 const logger = pino({
   level: process.env.LOG_LEVEL || 'info',
@@ -23,8 +23,9 @@ const HEARTBEAT_INTERVAL_MS = 5000;
 
 // Active AbortControllers per job (for cancellation)
 const activeAbortControllers = new Map<string, AbortController>();
+let analyzeQueue: Queue | null = null;
 
-// ─── Job Processor ───────────────────────────────────────
+// ─── Crawl Job Processor ─────────────────────────────────
 
 async function processCrawlJob(job: Job) {
   const { scanId, projectId } = job.data as { scanId: string; projectId: string };
@@ -44,42 +45,54 @@ async function processCrawlJob(job: Job) {
 
   jobLogger.info('scan.started');
 
-  // Heartbeat: update job progress periodically
   const abortController = new AbortController();
   activeAbortControllers.set(job.id!, abortController);
 
   const heartbeatTimer = setInterval(async () => {
     try {
-      await job.updateProgress(scan.stats?.pagesCrawled ?? 0);
+      const current = await Scan.findById(scanId).select('stats.pagesCrawled').lean();
+      await job.updateProgress(current?.stats?.pagesCrawled ?? 0);
     } catch { /* ignore */ }
   }, HEARTBEAT_INTERVAL_MS);
 
   try {
-    const result = await crawlSite(scan, abortController, async (stats) => {
-      // Persist progress incrementally
-      await Scan.findByIdAndUpdate(scanId, { stats });
-    });
+    const result = await crawlSite(scan, abortController);
 
     clearInterval(heartbeatTimer);
     activeAbortControllers.delete(job.id!);
 
-    // Final status update
-    scan.status = result.status as ScanStatus;
-    scan.finishedAt = new Date();
-    scan.stats = result.stats as any;
+    const shouldAnalyze =
+      (result.status === 'completed' || result.status === 'canceled') &&
+      (result.stats.pagesCrawled > 0 || result.stats.pagesFailed > 0);
 
+    const statusUpdate: Record<string, unknown> = {
+      status: result.status as ScanStatus,
+      finishedAt: new Date(),
+    };
     if (result.errorCode) {
-      scan.errorCode = result.errorCode;
-      scan.errorMessage = result.errorMessage ?? null;
+      statusUpdate.errorCode = result.errorCode;
+      statusUpdate.errorMessage = result.errorMessage ?? null;
+    }
+    if (shouldAnalyze) {
+      statusUpdate.analysisStatus = AnalysisStatus.PENDING;
     }
 
-    await scan.save();
+    await Scan.findByIdAndUpdate(scanId, { $set: statusUpdate });
 
     // Update project's last scan status
     await Project.findByIdAndUpdate(projectId, {
       lastScanStatus: result.status,
       lastScanAt: new Date(),
     });
+
+    if (shouldAnalyze && analyzeQueue) {
+      await analyzeQueue.add(
+        'analyze',
+        { scanId, projectId },
+        { jobId: `analyze-${scanId}-${Date.now()}` }
+      );
+      jobLogger.info('analyze.queued');
+    }
 
     jobLogger.info(
       { status: result.status, pagesCrawled: result.stats.pagesCrawled },
@@ -94,16 +107,38 @@ async function processCrawlJob(job: Job) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     jobLogger.error({ err }, 'scan.failed');
 
-    scan.status = ScanStatus.FAILED;
-    scan.finishedAt = new Date();
-    scan.errorCode = 'internal_error';
-    scan.errorMessage = message;
-    await scan.save();
+    await Scan.findByIdAndUpdate(scanId, {
+      $set: {
+        status: ScanStatus.FAILED,
+        finishedAt: new Date(),
+        errorCode: 'internal_error',
+        errorMessage: message,
+      },
+    });
 
     await Project.findByIdAndUpdate(projectId, { lastScanStatus: ScanStatus.FAILED });
 
     throw err;
   }
+}
+
+// ─── Analyze Job Processor ───────────────────────────────
+
+async function processAnalyzeJob(job: Job) {
+  const { scanId, projectId } = job.data as { scanId: string; projectId: string };
+  const jobLogger = logger.child({ scanId, projectId, jobId: job.id });
+  jobLogger.info('analyze.started');
+
+  const result = await analyzeScan(scanId);
+  jobLogger.info(
+    { totalFindings: result.scores.totalFindings, overallScore: result.scores.overall },
+    'analyze.completed'
+  );
+
+  return {
+    totalFindings: result.scores.totalFindings,
+    overallScore: result.scores.overall,
+  };
 }
 
 // ─── Bootstrap ───────────────────────────────────────────
@@ -117,38 +152,60 @@ async function start() {
     port: parseInt(redisUrl.port || '6379'),
   };
 
-  const worker = new Worker('scans', processCrawlJob, {
+  analyzeQueue = new Queue('analyze', {
     connection,
-    concurrency: 2, // Max 2 concurrent scan jobs per worker process
-    lockDuration: 60000, // 60s job lock
+    defaultJobOptions: {
+      attempts: 2,
+      backoff: { type: 'exponential', delay: 1000 },
+      removeOnComplete: 100,
+      removeOnFail: 200,
+    },
+  });
+
+  const crawlWorker = new Worker('scans', processCrawlJob, {
+    connection,
+    concurrency: 2,
+    lockDuration: 60000,
     lockRenewTime: HEARTBEAT_INTERVAL_MS,
   });
 
-  worker.on('completed', (job, result) => {
+  const analyzeWorker = new Worker('analyze', processAnalyzeJob, {
+    connection,
+    concurrency: 4,
+    lockDuration: 60000,
+  });
+
+  crawlWorker.on('completed', (job, result) => {
     logger.info({ jobId: job.id, ...result }, 'job.completed');
   });
 
-  worker.on('failed', (job, err) => {
+  crawlWorker.on('failed', (job, err) => {
     logger.error({ jobId: job?.id, err: err.message }, 'job.failed');
   });
 
-  worker.on('error', (err) => {
+  crawlWorker.on('error', (err) => {
     logger.error({ err }, 'worker.error');
   });
 
-  logger.info({ concurrency: 2 }, '🚀 SiteIQ Worker started');
+  analyzeWorker.on('failed', (job, err) => {
+    logger.error({ jobId: job?.id, err: err.message }, 'analyze_job.failed');
+  });
 
-  // Graceful shutdown
+  analyzeWorker.on('error', (err) => {
+    logger.error({ err }, 'analyze_worker.error');
+  });
+
+  logger.info({ crawlConcurrency: 2, analyzeConcurrency: 4 }, '🚀 SiteIQ Worker started');
+
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Worker shutting down...');
 
-    // Abort all active scans
     for (const [jobId, controller] of activeAbortControllers) {
       logger.info({ jobId }, 'Aborting active scan');
       controller.abort();
     }
 
-    await worker.close();
+    await Promise.all([crawlWorker.close(), analyzeWorker.close(), analyzeQueue?.close()]);
     logger.info('Worker drained and closed');
     process.exit(0);
   };

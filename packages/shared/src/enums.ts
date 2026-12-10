@@ -51,9 +51,30 @@ export const ObservationType = {
   RESPONSE_HEADERS: 'response_headers',
   NETWORK_REQUESTS: 'network_requests',
   COOKIES: 'cookies',
+  ACCESSIBILITY: 'accessibility',
+  CONSOLE: 'console',
+  ROBOTS_TXT: 'robots_txt',
+  SITEMAP: 'sitemap',
 } as const;
 
 export type ObservationType = (typeof ObservationType)[keyof typeof ObservationType];
+
+export const FindingStatus = {
+  OPEN: 'open',
+  FIXED: 'fixed',
+  IGNORED: 'ignored',
+} as const;
+
+export type FindingStatus = (typeof FindingStatus)[keyof typeof FindingStatus];
+
+export const AnalysisStatus = {
+  PENDING: 'pending',
+  RUNNING: 'running',
+  COMPLETED: 'completed',
+  FAILED: 'failed',
+} as const;
+
+export type AnalysisStatus = (typeof AnalysisStatus)[keyof typeof AnalysisStatus];
 
 // ─── Error Codes ─────────────────────────────────────────
 

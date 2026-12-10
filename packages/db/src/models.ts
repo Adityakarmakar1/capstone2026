@@ -108,10 +108,21 @@ export interface IScanStats {
   events: IScanEvent[];
 }
 
+export interface IScanScores {
+  overall: number;
+  byCategory: Record<string, number>;
+  countsBySeverity: Record<string, number>;
+  totalFindings: number;
+}
+
 export interface IScan extends Document {
   projectId: mongoose.Types.ObjectId;
   targetUrl: string;
   status: string;
+  analysisStatus: string | null;
+  analyzerVersion: string | null;
+  analyzedAt: Date | null;
+  scores: IScanScores | null;
   config: IScanConfig;
   scannerVersion: string;
   errorCode: string | null;
@@ -142,6 +153,17 @@ const scanSchema = new Schema<IScan>(
       enum: ['queued', 'running', 'completed', 'failed', 'canceled'],
       default: 'queued',
       index: true,
+    },
+    analysisStatus: {
+      type: String,
+      enum: ['pending', 'running', 'completed', 'failed', null],
+      default: null,
+    },
+    analyzerVersion: { type: String, default: null },
+    analyzedAt: { type: Date, default: null },
+    scores: {
+      type: Schema.Types.Mixed,
+      default: null,
     },
     config: {
       type: {
@@ -189,10 +211,17 @@ const scanSchema = new Schema<IScan>(
 
 // For dashboard: list scans per project, newest first
 scanSchema.index({ projectId: 1, createdAt: -1 });
+// For sweeper / stalled-job recovery
+scanSchema.index({ status: 1, createdAt: -1 });
 
 export const Scan = mongoose.model<IScan>('Scan', scanSchema);
 
 // ─── Page ────────────────────────────────────────────────
+
+export interface IExtractorError {
+  extractor: string;
+  message: string;
+}
 
 export interface IPage extends Document {
   scanId: mongoose.Types.ObjectId;
@@ -204,6 +233,7 @@ export interface IPage extends Document {
   depth: number;
   discoveredFrom: string | null;
   loadMs: number | null;
+  extractorErrors: IExtractorError[];
   createdAt: Date;
 }
 
@@ -235,19 +265,26 @@ const pageSchema = new Schema<IPage>(
     },
     discoveredFrom: { type: String, default: null },
     loadMs: { type: Number, default: null },
+    extractorErrors: {
+      type: [{ extractor: String, message: String }],
+      default: [],
+    },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 
 // Dedupe guarantee: no duplicate URLs per scan
 pageSchema.index({ scanId: 1, url: 1 }, { unique: true });
+pageSchema.index({ scanId: 1, status: 1 });
+pageSchema.index({ scanId: 1, depth: 1 });
 
 export const Page = mongoose.model<IPage>('Page', pageSchema);
 
 // ─── Page Observation ────────────────────────────────────
 
 export interface IPageObservation extends Document {
-  pageId: mongoose.Types.ObjectId;
+  pageId: mongoose.Types.ObjectId | null;
+  scanId: mongoose.Types.ObjectId | null;
   type: string;
   payload: Record<string, unknown>;
   schemaVersion: number;
@@ -259,7 +296,13 @@ const pageObservationSchema = new Schema<IPageObservation>(
     pageId: {
       type: Schema.Types.ObjectId,
       ref: 'Page',
-      required: true,
+      default: null,
+      index: true,
+    },
+    scanId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Scan',
+      default: null,
       index: true,
     },
     type: {
@@ -275,6 +318,10 @@ const pageObservationSchema = new Schema<IPageObservation>(
         'response_headers',
         'network_requests',
         'cookies',
+        'accessibility',
+        'console',
+        'robots_txt',
+        'sitemap',
       ],
       required: true,
     },
@@ -290,10 +337,108 @@ const pageObservationSchema = new Schema<IPageObservation>(
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 
-// Efficient lookup: all observations for a page, by type
+// Efficient lookup: all observations for a page or scan, by type
 pageObservationSchema.index({ pageId: 1, type: 1 });
+pageObservationSchema.index({ scanId: 1, type: 1 });
+pageObservationSchema.index({ type: 1 });
 
 export const PageObservation = mongoose.model<IPageObservation>(
   'PageObservation',
   pageObservationSchema
 );
+
+// ─── Finding ─────────────────────────────────────────────
+
+export interface IFindingEvidence {
+  observationId?: string;
+  type?: string;
+  excerpt?: string;
+  selector?: string;
+  data?: Record<string, unknown>;
+}
+
+export interface IFindingFix {
+  summary: string;
+  docsUrl?: string;
+  codeExample?: string;
+}
+
+export interface IAffectedPageRef {
+  pageId: string;
+  url: string;
+  evidence?: IFindingEvidence;
+}
+
+export interface IFinding extends Document {
+  scanId: mongoose.Types.ObjectId;
+  projectId: mongoose.Types.ObjectId;
+  ruleId: string;
+  category: string;
+  severity: string;
+  confidence: number;
+  title: string;
+  description: string;
+  evidence: IFindingEvidence;
+  fix: IFindingFix;
+  affectedPages: IAffectedPageRef[];
+  affectedCount: number;
+  analyzerVersion: string;
+  status: string;
+  ignoreReason: string | null;
+  fingerprint: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const findingSchema = new Schema<IFinding>(
+  {
+    scanId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Scan',
+      required: true,
+      index: true,
+    },
+    projectId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Project',
+      required: true,
+      index: true,
+    },
+    ruleId: { type: String, required: true, index: true },
+    category: {
+      type: String,
+      enum: ['seo', 'accessibility', 'performance', 'security', 'ux', 'ecommerce'],
+      required: true,
+      index: true,
+    },
+    severity: {
+      type: String,
+      enum: ['critical', 'high', 'medium', 'low', 'info'],
+      required: true,
+      index: true,
+    },
+    confidence: { type: Number, min: 0, max: 1, default: 1 },
+    title: { type: String, required: true },
+    description: { type: String, required: true },
+    evidence: { type: Schema.Types.Mixed, default: {} },
+    fix: { type: Schema.Types.Mixed, default: {} },
+    affectedPages: { type: [Schema.Types.Mixed], default: [] },
+    affectedCount: { type: Number, default: 1 },
+    analyzerVersion: { type: String, required: true },
+    status: {
+      type: String,
+      enum: ['open', 'fixed', 'ignored'],
+      default: 'open',
+      index: true,
+    },
+    ignoreReason: { type: String, default: null },
+    fingerprint: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+
+findingSchema.index({ scanId: 1, fingerprint: 1 }, { unique: true });
+findingSchema.index({ scanId: 1, category: 1, severity: 1 });
+findingSchema.index({ projectId: 1, fingerprint: 1 });
+
+export const Finding = mongoose.model<IFinding>('Finding', findingSchema);

@@ -121,6 +121,46 @@ router.get('/', (_req: Request, res: Response) => {
           responses: { '200': { description: 'Paginated pages list' } },
         },
       },
+      '/api/v1/scans/{id}/analyze': {
+        post: {
+          summary: 'Run or re-run analyzers on stored scan observations',
+          operationId: 'analyzeScan',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '202': { description: 'Analysis queued' },
+            '409': { description: 'Scan not ready' },
+          },
+        },
+      },
+      '/api/v1/scans/{id}/findings': {
+        get: {
+          summary: 'List aggregated findings for a scan',
+          operationId: 'getScanFindings',
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'category', in: 'query', schema: { type: 'string' } },
+            { name: 'severity', in: 'query', schema: { type: 'string' } },
+            { name: 'status', in: 'query', schema: { type: 'string', enum: ['open', 'fixed', 'ignored'] } },
+            { name: 'search', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'Paginated findings + score summary' } },
+        },
+      },
+      '/api/v1/findings/{id}': {
+        patch: {
+          summary: 'Update finding status (open, fixed, ignored)',
+          operationId: 'updateFinding',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Finding updated and scores recalculated' } },
+        },
+      },
+      '/api/v1/rules': {
+        get: {
+          summary: 'List registered analyzer rules',
+          operationId: 'listRules',
+          responses: { '200': { description: 'Rule metadata list' } },
+        },
+      },
     },
     components: {
       securitySchemes: {

@@ -46,6 +46,15 @@ vi.mock('@siteiq/db', () => ({
     countDocuments: vi.fn(),
   },
   PageObservation: {},
+  Finding: {
+    find: vi.fn(() => ({
+      sort: vi.fn(() => ({ skip: vi.fn(() => ({ limit: vi.fn(() => ({ lean: vi.fn(async () => []) })) })) })),
+      select: vi.fn(() => ({ lean: vi.fn(async () => []) })),
+      lean: vi.fn(async () => []),
+    })),
+    countDocuments: vi.fn(async () => 0),
+    findById: vi.fn(async () => null),
+  },
 }));
 
 import { createApp } from '../app.js';
@@ -115,6 +124,13 @@ describe('SiteIQ API routes', () => {
       .send({ config: { assessmentMode: 'authenticated' } });
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('NOT_AVAILABLE');
+  });
+
+  it('GET /api/v1/rules returns registered analyzer rules', async () => {
+    const res = await request(app).get('/api/v1/rules');
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.data)).toBe(true);
+    expect(res.body.total).toBeGreaterThan(15);
   });
 
   it('GET /unknown returns 404 JSON envelope', async () => {
