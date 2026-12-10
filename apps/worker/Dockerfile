@@ -1,6 +1,9 @@
-# SiteIQ worker — official Playwright image bundles Chromium + system deps.
-# mcr.microsoft.com/playwright publishes arm64 variants (Oracle A1 is ARM).
-FROM mcr.microsoft.com/playwright:v1.64.1-noble AS build
+# SiteIQ worker — the prod stage uses the official Playwright image
+# (bundles Chromium + system deps; arm64 variants exist for Oracle A1).
+# The build stage deliberately uses plain Node 22 (glibc, like the prod
+# image) instead of the Playwright image: that image ships a newer Node
+# major than CI/the other images, and the build needs no browsers.
+FROM node:22-slim AS build
 ENV CI=true
 # Pinned to match "packageManager" in the root package.json. Installed
 # via npm rather than corepack (not bundled in every Node image).
