@@ -1,4 +1,7 @@
 import express, { type Express } from 'express';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import helmet from 'helmet';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -104,6 +107,28 @@ export function createApp(): Express {
   app.use('/api/v1/scans', scanAiRouter);
   app.use('/api/v1/findings', findingsRouter);
   app.use('/api/v1/rules', rulesRouter);
+
+  // ─── Static web build (single-service hosting, e.g. Render) ──
+  // When a web build is present, serve it same-origin so one free
+  // service hosts UI + API + worker. API routes above win; unknown
+  // non-API GETs fall back to the SPA. Absent locally (Vite serves
+  // the UI) and in tests, so behaviour there is unchanged.
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const webDist = [
+    process.env.WEB_DIST_PATH,
+    path.resolve(here, '../../web/dist'), // monorepo: apps/api/dist -> apps/web/dist
+    path.resolve(here, '../web-dist'), // single-container layout
+  ].find((p): p is string => !!p && existsSync(path.join(p, 'index.html')));
+  if (webDist) {
+    app.use(express.static(webDist, { index: false, maxAge: '1h' }));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/') || req.path === '/health' || req.path === '/openapi.json') {
+        return next();
+      }
+      res.sendFile(path.join(webDist, 'index.html'));
+    });
+    logger.info({ webDist }, 'Serving web build same-origin');
+  }
 
   // ─── Error handlers (must be last) ──────────────────────
   app.use(notFoundHandler);

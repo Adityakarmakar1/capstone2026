@@ -30,7 +30,9 @@ async function start() {
     logger.warn({ err }, 'Failed to init scan queue — worker integration unavailable');
   }
 
-  const server = app.listen(port, () => {
+  // Bind 0.0.0.0 explicitly: hosted platforms (Render) inject PORT and
+  // route external traffic to it.
+  const server = app.listen(port, '0.0.0.0', () => {
     logger.info({ port, env: process.env.NODE_ENV }, `SiteIQ API listening on :${port}`);
     logger.info(`API docs: http://localhost:${port}/openapi.json`);
     logger.info(`Health:   http://localhost:${port}/health`);

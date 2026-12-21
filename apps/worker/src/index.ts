@@ -6,7 +6,7 @@ dotenv.config();
 import { Worker, Queue, type Job } from 'bullmq';
 import pino from 'pino';
 import { connectDB, disconnectDB, Scan, Project } from '@siteiq/db';
-import { AnalysisStatus, ScanStatus } from '@siteiq/shared';
+import { AnalysisStatus, ScanStatus, redisConnectionFromUrl } from '@siteiq/shared';
 import { crawlSite } from '@siteiq/crawler';
 import { analyzeScan } from '@siteiq/analyzers';
 
@@ -146,11 +146,8 @@ async function processAnalyzeJob(job: Job) {
 async function start() {
   await connectDB(MONGODB_URI);
 
-  const redisUrl = new URL(REDIS_URL);
-  const connection = {
-    host: redisUrl.hostname,
-    port: parseInt(redisUrl.port || '6379'),
-  };
+  // Preserves username/password/TLS for managed Redis (Upstash rediss://).
+  const connection = redisConnectionFromUrl(REDIS_URL);
 
   analyzeQueue = new Queue('analyze', {
     connection,
@@ -162,16 +159,21 @@ async function start() {
     },
   });
 
+  // Free-tier hosts (512MB) run API + worker + Chromium in one container:
+  // WORKER_CRAWL_CONCURRENCY=1 / WORKER_ANALYZE_CONCURRENCY=1 there.
+  const crawlConcurrency = parseInt(process.env.WORKER_CRAWL_CONCURRENCY || '2');
+  const analyzeConcurrency = parseInt(process.env.WORKER_ANALYZE_CONCURRENCY || '4');
+
   const crawlWorker = new Worker('scans', processCrawlJob, {
     connection,
-    concurrency: 2,
+    concurrency: crawlConcurrency,
     lockDuration: 60000,
     lockRenewTime: HEARTBEAT_INTERVAL_MS,
   });
 
   const analyzeWorker = new Worker('analyze', processAnalyzeJob, {
     connection,
-    concurrency: 4,
+    concurrency: analyzeConcurrency,
     lockDuration: 60000,
   });
 
@@ -195,7 +197,7 @@ async function start() {
     logger.error({ err }, 'analyze_worker.error');
   });
 
-  logger.info({ crawlConcurrency: 2, analyzeConcurrency: 4 }, '🚀 SiteIQ Worker started');
+  logger.info({ crawlConcurrency, analyzeConcurrency }, '🚀 SiteIQ Worker started');
 
   let shuttingDown = false;
   const shutdown = async (signal: string) => {

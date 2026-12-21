@@ -10,6 +10,7 @@ import {
   ScanStatus,
   AnalysisStatus,
   AssessmentMode,
+  redisConnectionFromUrl,
 } from '@siteiq/shared';
 import { analyzeScan } from '@siteiq/analyzers';
 import { validateBody, validateQuery } from '../middleware/validate.js';
@@ -30,11 +31,8 @@ let scanQueue: Queue | null = null;
 let analyzeQueue: Queue | null = null;
 
 export function initScanQueue(redisUrl: string) {
-  const url = new URL(redisUrl);
-  const connection = {
-    host: url.hostname,
-    port: parseInt(url.port || '6379'),
-  };
+  // Preserves username/password/TLS for managed Redis (Upstash rediss://).
+  const connection = redisConnectionFromUrl(redisUrl);
 
   scanQueue = new Queue('scans', {
     connection,

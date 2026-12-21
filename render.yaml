@@ -1,0 +1,56 @@
+# SiteIQ — Render Blueprint: ONE free web service running API + worker
+# in a single container (background workers are not free), serving the
+# web UI same-origin. Database: MongoDB Atlas M0 (free). Queue: Upstash
+# Redis (free). See SITEIQ_LIVE_DEPLOY_GUIDE.md for click-by-click steps.
+services:
+  - type: web
+    name: siteiq
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.render
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # ── You paste these two (never share them in chat) ──────────
+      - key: MONGODB_URI
+        sync: false # Atlas: mongodb+srv://user:pass@cluster.../siteiq
+      - key: REDIS_URL
+        sync: false # Upstash: rediss://default:pass@...upstash.io:6379
+      # ── Render generates these for you ──────────────────────────
+      - key: SITEIQ_JWT_SECRET
+        generateValue: true
+      - key: SITEIQ_GITHUB_TOKEN_SECRET
+        generateValue: true
+      # ── Optional: separate free Groq key for AI explanations.
+      # Leave blank if you don't have one; UI honestly shows
+      # "AI not configured". Can be added later in Render → Environment.
+      - key: SITEIQ_AI_API_KEY
+        sync: false
+      # ── Fixed values (same-origin UI, so CORS is not in play) ───
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: WEB_DIST_PATH
+        value: /app/web-dist
+      # ── Free-tier limits: 512MB RAM shared by API+worker+Chromium.
+      # Modest scans keep the demo alive; raise on a paid instance.
+      - key: SCAN_MAX_PAGES_DEFAULT
+        value: "10"
+      - key: SCAN_MAX_PAGES_HARD
+        value: "15"
+      - key: SCAN_CONCURRENCY_DEFAULT
+        value: "1"
+      - key: SCAN_CONCURRENCY_HARD
+        value: "1"
+      - key: SCAN_NAV_TIMEOUT_MS_DEFAULT
+        value: "20000"
+      - key: SCAN_TOTAL_TIMEOUT_MS_DEFAULT
+        value: "240000"
+      - key: WORKER_CRAWL_CONCURRENCY
+        value: "1"
+      - key: WORKER_ANALYZE_CONCURRENCY
+        value: "1"
+      - key: LOG_LEVEL
+        value: info
