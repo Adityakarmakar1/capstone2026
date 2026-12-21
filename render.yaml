@@ -16,7 +16,7 @@ services:
         value: production
       # ── You paste these two (never share them in chat) ──────────
       - key: MONGODB_URI
-        sync: false # Atlas: mongodb+srv://user:pass@cluster.../siteiq
+        sync: false # Atlas: mongodb+srv://<username>:<password>@<cluster-host>/siteiq
       - key: REDIS_URL
         sync: false # Upstash: rediss://default:pass@...upstash.io:6379
       # ── Render generates these for you ──────────────────────────

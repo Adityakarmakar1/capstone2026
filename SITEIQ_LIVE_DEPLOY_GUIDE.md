@@ -46,10 +46,10 @@ That's it: **you only ever paste 2 values** (3rd optional).
    is required) → Finish.
 5. Wait ~1 min for the cluster → **Connect** → **Drivers** → copy the
    connection string. It looks like:
-   `mongodb+srv://siteiq:<password>@siteiq.xxxxx.mongodb.net/?retryWrites=true...`
+   `mongodb+srv://<username>:<password>@<cluster-host>/?retryWrites=true...`
 6. Replace `<password>` with your saved password, and add `/siteiq`
    right before the `?`:
-   `mongodb+srv://siteiq:YOURPASS@siteiq.xxxxx.mongodb.net/siteiq?retryWrites=true&w=majority`
+   `mongodb+srv://<username>:<password>@<cluster-host>/siteiq?retryWrites=true&w=majority`
    → This whole string is your **`MONGODB_URI`**. Keep it private.
 
 ## Step 3 — Upstash Redis free queue (3 min)
